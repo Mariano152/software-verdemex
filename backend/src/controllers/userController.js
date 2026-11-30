@@ -60,8 +60,8 @@ const validateUserPayload = async (payload, userId = null) => {
     }
   }
 
-  if (payload.role === 'vendedor') {
-    if (!payload.odooUserId) return 'Debes vincular esta cuenta con un vendedor de Odoo';
+  if (payload.role === 'vendedor' || (payload.role === 'admin' && payload.odooUserId)) {
+    if (payload.role === 'vendedor' && !payload.odooUserId) return 'Debes vincular esta cuenta con un vendedor de Odoo';
     const odooCatalog = await odooService.getForecastCatalog();
     if (!odooCatalog.sellers.some((seller) => seller.id === payload.odooUserId)) return 'El vendedor seleccionado no existe o ya no está activo en Odoo';
     if (await userModel.odooUserExists(payload.odooUserId, userId)) return 'Ese vendedor de Odoo ya tiene una cuenta';
@@ -116,7 +116,7 @@ export const userController = {
         hashedPassword,
         role: payload.role,
         driverId: payload.role === 'conductor' ? payload.driverId : null,
-        odooUserId: payload.role === 'vendedor' ? payload.odooUserId : null,
+        odooUserId: ['admin', 'vendedor'].includes(payload.role) ? payload.odooUserId : null,
         permissions: payload.role === 'admin' ? payload.permissions : []
       });
 
@@ -164,7 +164,7 @@ export const userController = {
         lastName: payload.lastName,
         role: payload.role,
         driverId: payload.role === 'conductor' ? payload.driverId : null,
-        odooUserId: payload.role === 'vendedor' ? payload.odooUserId : null,
+        odooUserId: ['admin', 'vendedor'].includes(payload.role) ? payload.odooUserId : null,
         hashedPassword,
         permissions: payload.role === 'admin' ? payload.permissions : []
       });

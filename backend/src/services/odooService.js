@@ -90,9 +90,33 @@ export const odooService = {
       searchReadAll('res.partner', [['customer_rank', '>', 0], ['active', '=', true]], ['name', 'customer_rank', 'user_id'], 'name asc, id asc'),
       searchReadAll('res.users', [['active', '=', true]], ['name', 'login'], 'name asc, id asc')
     ]);
+    let sellerGroups = new Map();
+    try {
+      const usersWithGroups = await searchReadAll('res.users', [['id', 'in', rawSellers.map((row) => row.id)]], ['groups_id'], 'id asc');
+      sellerGroups = new Map(usersWithGroups.map((row) => [row.id, row.groups_id || []]));
+    } catch {
+      sellerGroups = new Map();
+    }
+    const groupIds = [...new Set([...sellerGroups.values()].flat())];
+    let adminGroupIds = new Set();
+    if (groupIds.length) {
+      try {
+        const groups = await searchReadAll('res.groups', [['id', 'in', groupIds]], ['name'], 'id asc');
+        adminGroupIds = new Set(groups.filter((group) => /administration|access rights|settings|administraci[oó]n|ajustes/i.test(
+          typeof group.name === 'string' ? group.name : JSON.stringify(group.name || '')
+        )).map((group) => group.id));
+      } catch {
+        adminGroupIds = new Set();
+      }
+    }
     return {
       customers: rawCustomers.map((row) => ({ id: row.id, name: row.name, salespersonId: relation(row.user_id)?.id || null })),
-      sellers: rawSellers.map((row) => ({ id: row.id, name: row.name, login: row.login }))
+      sellers: rawSellers.map((row) => ({
+        id: row.id,
+        name: row.name,
+        login: row.login,
+        isOdooAdmin: (sellerGroups.get(row.id) || []).some((groupId) => adminGroupIds.has(groupId))
+      }))
     };
   },
 

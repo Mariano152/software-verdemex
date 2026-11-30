@@ -22,8 +22,8 @@ export const forecastModel = {
 
   async listSellers() {
     const result = await query(
-      `SELECT id, first_name, last_name, email, odoo_user_id
-       FROM users WHERE role='vendedor' AND deleted_at IS NULL ORDER BY first_name, last_name`
+      `SELECT id, first_name, last_name, email, role, odoo_user_id
+       FROM users WHERE role IN ('admin','vendedor') AND odoo_user_id IS NOT NULL AND deleted_at IS NULL ORDER BY first_name, last_name`
     );
     return result.rows;
   },

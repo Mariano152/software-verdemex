@@ -111,7 +111,7 @@ export default function UsersList() {
                   <th>Username</th>
                   <th>Correo</th>
                   <th>Rol</th>
-                  <th>Conductor</th>
+                  <th>Perfil vinculado</th>
                   <th>Fecha de Registro</th>
                   <th>Acciones</th>
                 </tr>
@@ -126,7 +126,7 @@ export default function UsersList() {
                     <td>
                       <div className="user-name">{user.name || `${user.firstName} ${user.lastName}`}</div>
                       <div className="user-muted">
-                        {user.driverName || `ID: ${user.id}`}
+                        {user.role === 'admin' && user.odooUserId ? 'Admin · también vendedor' : (user.driverName || `ID: ${user.id}`)}
                       </div>
                     </td>
                     <td>@{user.username}</td>
@@ -136,7 +136,7 @@ export default function UsersList() {
                         {user.role}
                       </span>
                     </td>
-                    <td>{user.driverName || 'Sin asignar'}</td>
+                    <td>{user.odooUserId ? <span className="role-badge" style={{ backgroundColor: user.role === 'admin' ? '#7c3aed' : '#2563eb' }}>{user.role === 'admin' ? 'Admin · vendedor' : `Odoo #${user.odooUserId}`}</span> : (user.driverName || 'Sin asignar')}</td>
                     <td>{new Date(user.createdAt).toLocaleDateString('es-MX')}</td>
                     <td>
                       <div className="user-actions">

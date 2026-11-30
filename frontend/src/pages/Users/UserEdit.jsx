@@ -68,7 +68,7 @@ export default function UserEdit() {
       ...current,
       [name]: value,
       ...(name === 'role' && value !== 'conductor' ? { driverId: '' } : {}),
-      ...(name === 'role' && value !== 'vendedor' ? { odooUserId: '' } : {})
+      ...(name === 'role' && !['vendedor', 'admin'].includes(value) ? { odooUserId: '' } : {})
     }));
   };
 
@@ -85,7 +85,7 @@ export default function UserEdit() {
         username: formData.username,
         role: formData.role,
         driverId: formData.role === 'conductor' ? formData.driverId : null,
-        odooUserId: formData.role === 'vendedor' ? formData.odooUserId : null,
+        odooUserId: ['vendedor', 'admin'].includes(formData.role) ? (formData.odooUserId || null) : null,
         password: formData.password || undefined,
         permissions: formData.role === 'admin' ? formData.permissions : []
       });
@@ -169,9 +169,9 @@ export default function UserEdit() {
               </select>
             </div>
           </div>
-          {formData.role === 'vendedor' ? <>
-            <div className="seller-account-status"><div><strong>Vendedores todavía sin cuenta</strong><span>{pendingOdooSellers.length} pendientes</span></div>{pendingOdooSellers.length ? <div className="seller-pending-list">{pendingOdooSellers.map((seller) => <span key={seller.id}>{seller.name}</span>)}</div> : <p>Todos los vendedores activos de Odoo ya tienen una cuenta vinculada.</p>}</div>
-            <div className="form-row"><div className="form-group"><label>Vendedor de Odoo *</label><select name="odooUserId" value={formData.odooUserId} onChange={handleChange} required><option value="">Selecciona un vendedor</option>{selectableOdooSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name} ({seller.login}){seller.hasAccount ? ' · asignado a esta cuenta' : ' · pendiente'}</option>)}</select></div></div>
+          {['vendedor', 'admin'].includes(formData.role) ? <>
+            <div className="seller-account-status"><div><strong>{formData.role === 'admin' ? 'Responsabilidad comercial del administrador' : 'Vendedores todavía sin cuenta'}</strong><span>{pendingOdooSellers.length} pendientes</span></div><p>{formData.role === 'admin' ? 'Opcional: vincúlalo con Odoo si también debe llenar forecast y what-if de sus clientes.' : 'La cuenta debe estar vinculada con un vendedor activo de Odoo.'}</p></div>
+            <div className="form-row"><div className="form-group"><label>Vendedor de Odoo {formData.role === 'vendedor' ? '*' : '(opcional)'}</label><select name="odooUserId" value={formData.odooUserId} onChange={handleChange} required={formData.role === 'vendedor'}><option value="">{formData.role === 'admin' ? 'Sólo administrador, sin cartera propia' : 'Selecciona un vendedor'}</option>{selectableOdooSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name} ({seller.login}){seller.isOdooAdmin ? ' · Administrador en Odoo' : ''}{seller.hasAccount ? ' · asignado a esta cuenta' : ' · pendiente'}</option>)}</select></div></div>
           </> : null}
         </section>
 
