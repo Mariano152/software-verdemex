@@ -11,7 +11,7 @@ const EMPTY_FORM = {
   lastName: '',
   email: '',
   username: '',
-  role: 'conductor',
+  role: '',
   driverId: '',
   odooUserId: '',
   password: '',
@@ -48,6 +48,21 @@ export default function UserCreate() {
       [name]: value,
       ...(name === 'role' && value !== 'conductor' ? { driverId: '' } : {}),
       ...(name === 'role' && value !== 'vendedor' ? { odooUserId: '' } : {})
+    }));
+  };
+
+  const selectOdooSeller = (seller) => {
+    const nameParts = String(seller.name || '').trim().split(/\s+/);
+    const firstName = nameParts.shift() || '';
+    const lastName = nameParts.join(' ') || 'Vendedor';
+    const login = String(seller.login || '').trim().toLowerCase();
+    setFormData((current) => ({
+      ...current,
+      odooUserId: String(seller.id),
+      firstName,
+      lastName,
+      email: login.includes('@') ? login : current.email,
+      username: login ? login.split('@')[0].replace(/[^a-z0-9._-]/g, '') : current.username
     }));
   };
 
@@ -97,6 +112,23 @@ export default function UserCreate() {
         {error ? <div className="alert alert-danger">{error}</div> : null}
 
         <section className="form-section">
+          <h3>1. Tipo de usuario</h3>
+          <p className="form-help">Primero selecciona qué tipo de cuenta vas a crear.</p>
+          <div className="user-type-grid">
+            {[['vendedor', 'Vendedor', 'Se vincula obligatoriamente con un vendedor existente en Odoo.'], ['admin', 'Administrador', 'Puede consultar y administrar los módulos autorizados.'], ['conductor', 'Conductor', 'Se vincula con un conductor del sistema.']].map(([value, title, description]) => <button key={value} type="button" className={`user-type-card ${formData.role === value ? 'selected' : ''}`} onClick={() => handleChange({ target: { name: 'role', value } })}><strong>{title}</strong><span>{description}</span></button>)}
+          </div>
+
+          {formData.role === 'vendedor' ? <div className="odoo-link-step">
+            <div className="seller-account-status"><div><strong>2. Elige el vendedor que vas a vincular</strong><span>{pendingOdooSellers.length} pendientes</span></div><p>Esta cuenta quedará ligada al ID del vendedor en Odoo. No se puede escribir un vendedor manualmente.</p></div>
+            {pendingOdooSellers.length ? <div className="odoo-seller-grid">{pendingOdooSellers.map((seller) => <button type="button" key={seller.id} className={`odoo-seller-card ${String(formData.odooUserId) === String(seller.id) ? 'selected' : ''}`} onClick={() => selectOdooSeller(seller)}><strong>{seller.name}</strong><span>{seller.login || 'Sin correo en Odoo'}</span><small>{String(formData.odooUserId) === String(seller.id) ? 'Vinculado a esta nueva cuenta' : 'Seleccionar y vincular'}</small></button>)}</div> : <div className="seller-account-status"><p>Todos los vendedores activos de Odoo ya tienen cuenta. Si falta alguien, primero debes crearlo como vendedor en Odoo.</p></div>}
+            <input type="hidden" name="odooUserId" value={formData.odooUserId} required />
+          </div> : null}
+
+          {formData.role === 'conductor' ? <div className="form-row conductor-link"><div className="form-group"><label>Conductor asignado *</label><select name="driverId" value={formData.driverId} onChange={handleChange} required><option value="">Selecciona un conductor</option>{drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.nombre}</option>)}</select></div></div> : null}
+        </section>
+
+        {formData.role ? <>
+        <section className="form-section">
           <h3>Informacion Personal</h3>
           <div className="form-row">
             <div className="form-group">
@@ -123,42 +155,6 @@ export default function UserCreate() {
         {formData.role === 'admin' ? <PermissionSelector value={formData.permissions} onChange={(permissions) => setFormData((current) => ({ ...current, permissions }))} /> : null}
 
         <section className="form-section">
-          <h3>Configuracion de Acceso</h3>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Tipo de usuario *</label>
-              <select name="role" value={formData.role} onChange={handleChange} required>
-                <option value="conductor">Conductor</option>
-                <option value="vendedor">Vendedor</option>
-                <option value="admin">Admin</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label>Conductor asignado</label>
-              <select
-                name="driverId"
-                value={formData.driverId}
-                onChange={handleChange}
-                disabled={formData.role !== 'conductor'}
-                required={formData.role === 'conductor'}
-              >
-                <option value="">Selecciona un conductor</option>
-                {drivers.map((driver) => (
-                  <option key={driver.id} value={driver.id}>{driver.nombre}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          {formData.role === 'vendedor' ? <>
-            <div className="seller-account-status">
-              <div><strong>Vendedores pendientes de cuenta</strong><span>{pendingOdooSellers.length} de {odooSellers.length}</span></div>
-              {pendingOdooSellers.length ? <div className="seller-pending-list">{pendingOdooSellers.map((seller) => <span key={seller.id}>{seller.name}</span>)}</div> : <p>Todos los vendedores activos de Odoo ya tienen una cuenta vinculada.</p>}
-            </div>
-            <div className="form-row"><div className="form-group"><label>Vendedor de Odoo *</label><select name="odooUserId" value={formData.odooUserId} onChange={handleChange} required><option value="">Selecciona un vendedor pendiente</option>{pendingOdooSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name} ({seller.login})</option>)}</select></div></div>
-          </> : null}
-        </section>
-
-        <section className="form-section">
           <h3>Contrasena</h3>
           <div className="form-row">
             <div className="form-group">
@@ -171,12 +167,13 @@ export default function UserCreate() {
             </div>
           </div>
         </section>
+        </> : null}
 
         <div className="form-actions">
           <button type="button" onClick={() => navigate('/users')} className="btn btn-secondary">
             Cancelar
           </button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
+          <button type="submit" className="btn btn-primary" disabled={saving || !formData.role || (formData.role === 'vendedor' && !formData.odooUserId)}>
             {saving ? 'Guardando...' : 'Crear Usuario'}
           </button>
         </div>

@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import { userModel } from '../models/userModel.js';
 import { driverModel } from '../models/driverModel.js';
 import { isSuperuser, sanitizePermissions } from '../config/permissions.js';
+import { odooService } from '../services/odooService.js';
 
 const normalizeText = (value) => String(value || '').trim();
 const normalizeLower = (value) => normalizeText(value).toLowerCase();
@@ -61,6 +62,8 @@ const validateUserPayload = async (payload, userId = null) => {
 
   if (payload.role === 'vendedor') {
     if (!payload.odooUserId) return 'Debes vincular esta cuenta con un vendedor de Odoo';
+    const odooCatalog = await odooService.getForecastCatalog();
+    if (!odooCatalog.sellers.some((seller) => seller.id === payload.odooUserId)) return 'El vendedor seleccionado no existe o ya no está activo en Odoo';
     if (await userModel.odooUserExists(payload.odooUserId, userId)) return 'Ese vendedor de Odoo ya tiene una cuenta';
   }
 
