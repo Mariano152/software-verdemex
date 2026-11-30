@@ -4,6 +4,7 @@ import { fetchDrivers } from '../Drivers/driverApi';
 import { fetchUserById, updateUser } from './userApi';
 import './UserForm.css';
 import { PermissionSelector } from './permissions.js';
+import { getForecastCatalog } from '../Forecast/forecastApi';
 
 const EMPTY_FORM = {
   firstName: '',
@@ -12,6 +13,7 @@ const EMPTY_FORM = {
   username: '',
   role: 'conductor',
   driverId: '',
+  odooUserId: '',
   password: '',
   permissions: []
 };
@@ -21,17 +23,20 @@ export default function UserEdit() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [drivers, setDrivers] = useState([]);
+  const [odooSellers, setOdooSellers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const selectableOdooSellers = odooSellers.filter((seller) => !seller.hasAccount || String(seller.accountUserId) === String(id));
+  const pendingOdooSellers = odooSellers.filter((seller) => !seller.hasAccount);
 
   useEffect(() => {
     const loadData = async () => {
       try {
         setLoading(true);
-        const [user, driverOptions] = await Promise.all([
+        const [user, driverOptions, catalog] = await Promise.all([
           fetchUserById(id),
-          fetchDrivers()
+          fetchDrivers(), getForecastCatalog()
         ]);
 
         setFormData({
@@ -41,10 +46,12 @@ export default function UserEdit() {
           username: user.username || '',
           role: user.role || 'conductor',
           driverId: user.driverId || '',
+          odooUserId: user.odooUserId || '',
           password: '',
           permissions: Array.isArray(user.permissions) ? user.permissions : []
         });
         setDrivers(driverOptions);
+        setOdooSellers(catalog.odooSellers || []);
       } catch (loadError) {
         setError(loadError.message);
       } finally {
@@ -60,7 +67,8 @@ export default function UserEdit() {
     setFormData((current) => ({
       ...current,
       [name]: value,
-      ...(name === 'role' && value !== 'conductor' ? { driverId: '' } : {})
+      ...(name === 'role' && value !== 'conductor' ? { driverId: '' } : {}),
+      ...(name === 'role' && value !== 'vendedor' ? { odooUserId: '' } : {})
     }));
   };
 
@@ -77,6 +85,7 @@ export default function UserEdit() {
         username: formData.username,
         role: formData.role,
         driverId: formData.role === 'conductor' ? formData.driverId : null,
+        odooUserId: formData.role === 'vendedor' ? formData.odooUserId : null,
         password: formData.password || undefined,
         permissions: formData.role === 'admin' ? formData.permissions : []
       });
@@ -140,6 +149,7 @@ export default function UserEdit() {
               <label>Tipo de usuario *</label>
               <select name="role" value={formData.role} onChange={handleChange} required>
                 <option value="conductor">Conductor</option>
+                <option value="vendedor">Vendedor</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
@@ -159,6 +169,10 @@ export default function UserEdit() {
               </select>
             </div>
           </div>
+          {formData.role === 'vendedor' ? <>
+            <div className="seller-account-status"><div><strong>Vendedores todavía sin cuenta</strong><span>{pendingOdooSellers.length} pendientes</span></div>{pendingOdooSellers.length ? <div className="seller-pending-list">{pendingOdooSellers.map((seller) => <span key={seller.id}>{seller.name}</span>)}</div> : <p>Todos los vendedores activos de Odoo ya tienen una cuenta vinculada.</p>}</div>
+            <div className="form-row"><div className="form-group"><label>Vendedor de Odoo *</label><select name="odooUserId" value={formData.odooUserId} onChange={handleChange} required><option value="">Selecciona un vendedor</option>{selectableOdooSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name} ({seller.login}){seller.hasAccount ? ' · asignado a esta cuenta' : ' · pendiente'}</option>)}</select></div></div>
+          </> : null}
         </section>
 
         <section className="form-section">

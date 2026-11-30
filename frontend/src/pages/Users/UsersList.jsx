@@ -9,6 +9,8 @@ const getRoleColor = (role) => {
       return '#dc2626';
     case 'conductor':
       return '#2d7a3e';
+    case 'vendedor':
+      return '#2563eb';
     default:
       return '#6b7280';
   }
@@ -57,7 +59,7 @@ export default function UsersList() {
       <div className="user-header-card">
         <div>
           <h1>Gestion de Usuarios</h1>
-          <p className="users-subtitle">Administra cuentas internas y cuentas de conductores</p>
+          <p className="users-subtitle">Administra cuentas internas, vendedores y conductores</p>
         </div>
         <Link to="/users/create" className="btn btn-primary btn-lg">
           Nuevo Usuario
@@ -77,6 +79,7 @@ export default function UsersList() {
                 <option value="all">Todos</option>
                 <option value="admin">Admin</option>
                 <option value="conductor">Conductor</option>
+                <option value="vendedor">Vendedor</option>
               </select>
             </div>
 

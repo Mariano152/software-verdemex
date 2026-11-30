@@ -14,6 +14,7 @@ const buildUserPayload = (body = {}) => ({
   role: normalizeLower(body.role || 'operador'),
   password: normalizeText(body.password),
   driverId: normalizeText(body.driverId) || null,
+  odooUserId: Number.parseInt(body.odooUserId, 10) || null,
   permissions: sanitizePermissions(body.permissions)
 });
 
@@ -26,6 +27,7 @@ const formatUser = (user) => ({
   username: user.username,
   role: user.role,
   driverId: user.driver_id || null,
+  odooUserId: user.odoo_user_id || null,
   driverName: user.driver_name || null,
   createdAt: user.created_at,
   updatedAt: user.updated_at,
@@ -38,7 +40,7 @@ const validateUserPayload = async (payload, userId = null) => {
   if (!payload.lastName) return 'El apellido es requerido';
   if (!payload.email) return 'El correo es requerido';
   if (!payload.username) return 'El username es requerido';
-  if (!['admin', 'conductor'].includes(payload.role)) return 'Solo se permiten usuarios admin o conductor';
+  if (!['admin', 'conductor', 'vendedor'].includes(payload.role)) return 'Solo se permiten usuarios admin, vendedor o conductor';
 
   if (await userModel.emailExists(payload.email, userId)) {
     return 'Ya existe un usuario con ese correo';
@@ -55,6 +57,11 @@ const validateUserPayload = async (payload, userId = null) => {
     if (await userModel.driverUserExists(payload.driverId, userId)) {
       return 'Ese conductor ya tiene una cuenta de usuario';
     }
+  }
+
+  if (payload.role === 'vendedor') {
+    if (!payload.odooUserId) return 'Debes vincular esta cuenta con un vendedor de Odoo';
+    if (await userModel.odooUserExists(payload.odooUserId, userId)) return 'Ese vendedor de Odoo ya tiene una cuenta';
   }
 
   return null;
@@ -106,6 +113,7 @@ export const userController = {
         hashedPassword,
         role: payload.role,
         driverId: payload.role === 'conductor' ? payload.driverId : null,
+        odooUserId: payload.role === 'vendedor' ? payload.odooUserId : null,
         permissions: payload.role === 'admin' ? payload.permissions : []
       });
 
@@ -153,6 +161,7 @@ export const userController = {
         lastName: payload.lastName,
         role: payload.role,
         driverId: payload.role === 'conductor' ? payload.driverId : null,
+        odooUserId: payload.role === 'vendedor' ? payload.odooUserId : null,
         hashedPassword,
         permissions: payload.role === 'admin' ? payload.permissions : []
       });

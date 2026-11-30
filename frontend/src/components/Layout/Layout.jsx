@@ -13,6 +13,7 @@ const SECTION_METADATA = [
   { match: '/routes', section: 'Rutas', caption: 'Planeacion operativa, asignaciones y entregas programadas' },
   { match: '/analytics', section: 'Analytics', caption: 'Indicadores y visibilidad del negocio' },
   { match: '/sales', section: 'Odoo', caption: 'Facturas de clientes y cobranza sincronizadas desde Odoo' },
+  { match: '/forecast', section: 'Forecast', caption: 'Metas mensuales y compromisos semanales del equipo comercial' },
   { match: '/users', section: 'Usuarios', caption: 'Administracion de accesos y perfiles internos' },
   { match: '/notifications', section: 'Notificaciones', caption: 'Trazabilidad completa de movimientos del sistema' },
   { match: '/profile', section: 'Perfil', caption: 'Informacion de cuenta y preferencias' },
@@ -31,11 +32,16 @@ const ADMIN_MENU_ITEMS = [
   { path: '/analytics', label: 'Analytics', icon: '📈' },
   { path: '/sales', label: 'Odoo', icon: '🧾' },
   { path: '/users', label: 'Usuarios', icon: '👥' },
-  { path: '/notifications', label: 'Notificaciones', icon: '🔔' }
+  { path: '/notifications', label: 'Notificaciones', icon: '🔔' },
+  { path: '/forecast', label: 'Forecast', icon: '📈' }
 ];
 
 const DRIVER_MENU_ITEMS = [
   { path: '/profile', label: 'Mi portal', icon: '👤' }
+];
+
+const SELLER_MENU_ITEMS = [
+  { path: '/forecast', label: 'Mi forecast', icon: '📈' }
 ];
 
 const MENU_PERMISSIONS = {
@@ -63,7 +69,7 @@ export default function Layout({ children }) {
     navigate('/');
   };
 
-  const menuItems = (user?.role === 'conductor' ? DRIVER_MENU_ITEMS : ADMIN_MENU_ITEMS)
+  const menuItems = (user?.role === 'conductor' ? DRIVER_MENU_ITEMS : user?.role === 'vendedor' ? SELLER_MENU_ITEMS : ADMIN_MENU_ITEMS)
     .filter((item) => !MENU_PERMISSIONS[item.path] || user?.permissions === 'all' || user?.permissions?.includes(MENU_PERMISSIONS[item.path]));
 
   const currentSection = SECTION_METADATA.find(({ match }) => location.pathname.startsWith(match)) || {

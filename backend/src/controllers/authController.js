@@ -17,6 +17,7 @@ const buildAuthUser = (user) => ({
   name: `${user.first_name || ''} ${user.last_name || ''}`.trim(),
   role: user.role,
   driverId: user.driver_id || null,
+  odooUserId: user.odoo_user_id || null,
   permissions: isSuperuser(user) ? 'all' : (user.permissions || []),
   isSuperuser: isSuperuser(user)
 });
@@ -28,6 +29,7 @@ const buildToken = (user) => jwt.sign(
     username: user.username,
     role: user.role,
     driverId: user.driver_id || null,
+    odooUserId: user.odoo_user_id || null,
     permissions: isSuperuser(user) ? 'all' : (user.permissions || []),
     isSuperuser: isSuperuser(user)
   },

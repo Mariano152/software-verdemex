@@ -40,6 +40,7 @@ import UserEdit from '../pages/Users/UserEdit';
 import Profile from '../pages/Users/Profile';
 import AuditLogDashboard from '../pages/Notifications/AuditLogDashboard';
 import SalesDashboard from '../pages/Sales/SalesDashboard';
+import ForecastDashboard from '../pages/Forecast/ForecastDashboard';
 
 import NotFound from '../pages/Errors/NotFound';
 import Unauthorized from '../pages/Errors/Unauthorized';
@@ -150,6 +151,10 @@ export const routes = [
   {
     path: '/sales',
     element: <ProtectedRoute element={<SalesDashboard />} allowedRoles={APP_ADMIN_ROLES} requiredPermission='sales.view' />
+  },
+  {
+    path: '/forecast',
+    element: <ProtectedRoute element={<ForecastDashboard />} allowedRoles={['admin', 'vendedor']} />
   },
   {
     path: '/analytics',

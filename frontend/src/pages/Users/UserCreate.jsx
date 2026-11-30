@@ -4,6 +4,7 @@ import { fetchDrivers } from '../Drivers/driverApi';
 import { createUser } from './userApi';
 import './UserForm.css';
 import { PermissionSelector } from './permissions.js';
+import { getForecastCatalog } from '../Forecast/forecastApi';
 
 const EMPTY_FORM = {
   firstName: '',
@@ -12,6 +13,7 @@ const EMPTY_FORM = {
   username: '',
   role: 'conductor',
   driverId: '',
+  odooUserId: '',
   password: '',
   confirmPassword: '',
   permissions: []
@@ -21,14 +23,16 @@ export default function UserCreate() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [drivers, setDrivers] = useState([]);
+  const [odooSellers, setOdooSellers] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const pendingOdooSellers = odooSellers.filter((seller) => !seller.hasAccount);
 
   useEffect(() => {
     const loadDrivers = async () => {
       try {
-        const data = await fetchDrivers();
-        setDrivers(data);
+        const [data, catalog] = await Promise.all([fetchDrivers(), getForecastCatalog()]);
+        setDrivers(data); setOdooSellers(catalog.odooSellers || []);
       } catch {
         setDrivers([]);
       }
@@ -42,7 +46,8 @@ export default function UserCreate() {
     setFormData((current) => ({
       ...current,
       [name]: value,
-      ...(name === 'role' && value !== 'conductor' ? { driverId: '' } : {})
+      ...(name === 'role' && value !== 'conductor' ? { driverId: '' } : {}),
+      ...(name === 'role' && value !== 'vendedor' ? { odooUserId: '' } : {})
     }));
   };
 
@@ -64,6 +69,7 @@ export default function UserCreate() {
         username: formData.username,
         role: formData.role,
         driverId: formData.role === 'conductor' ? formData.driverId : null,
+        odooUserId: formData.role === 'vendedor' ? formData.odooUserId : null,
         password: formData.password,
         permissions: formData.role === 'admin' ? formData.permissions : []
       });
@@ -80,7 +86,7 @@ export default function UserCreate() {
       <div className="form-header">
         <div>
           <h1>Crear Nuevo Usuario</h1>
-          <p className="subtitle">Registra una cuenta admin o conductor</p>
+          <p className="subtitle">Registra una cuenta admin, vendedor o conductor</p>
         </div>
         <Link to="/users" className="btn btn-secondary">
           Volver
@@ -123,6 +129,7 @@ export default function UserCreate() {
               <label>Tipo de usuario *</label>
               <select name="role" value={formData.role} onChange={handleChange} required>
                 <option value="conductor">Conductor</option>
+                <option value="vendedor">Vendedor</option>
                 <option value="admin">Admin</option>
               </select>
             </div>
@@ -142,6 +149,13 @@ export default function UserCreate() {
               </select>
             </div>
           </div>
+          {formData.role === 'vendedor' ? <>
+            <div className="seller-account-status">
+              <div><strong>Vendedores pendientes de cuenta</strong><span>{pendingOdooSellers.length} de {odooSellers.length}</span></div>
+              {pendingOdooSellers.length ? <div className="seller-pending-list">{pendingOdooSellers.map((seller) => <span key={seller.id}>{seller.name}</span>)}</div> : <p>Todos los vendedores activos de Odoo ya tienen una cuenta vinculada.</p>}
+            </div>
+            <div className="form-row"><div className="form-group"><label>Vendedor de Odoo *</label><select name="odooUserId" value={formData.odooUserId} onChange={handleChange} required><option value="">Selecciona un vendedor pendiente</option>{pendingOdooSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name} ({seller.login})</option>)}</select></div></div>
+          </> : null}
         </section>
 
         <section className="form-section">

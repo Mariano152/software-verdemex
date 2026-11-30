@@ -85,6 +85,17 @@ export const odooService = {
     };
   },
 
+  async getForecastCatalog() {
+    const [rawCustomers, rawSellers] = await Promise.all([
+      searchReadAll('res.partner', [['customer_rank', '>', 0], ['active', '=', true]], ['name', 'customer_rank', 'user_id'], 'name asc, id asc'),
+      searchReadAll('res.users', [['active', '=', true]], ['name', 'login'], 'name asc, id asc')
+    ]);
+    return {
+      customers: rawCustomers.map((row) => ({ id: row.id, name: row.name, salespersonId: relation(row.user_id)?.id || null })),
+      sellers: rawSellers.map((row) => ({ id: row.id, name: row.name, login: row.login }))
+    };
+  },
+
   async getSales({ from, to, states = [], includeLines = true }) {
     const domain = [];
     if (from) domain.push(['date_order', '>=', `${from} 00:00:00`]);

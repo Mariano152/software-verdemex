@@ -64,3 +64,14 @@ export const requirePermission = (...permissions) => async (req, res, next) => {
     next(error);
   }
 };
+
+export const requireForecastAccess = async (req, res, next) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    const user = await userModel.findById(req.user.id);
+    if (!user || !['admin', 'vendedor'].includes(user.role)) return res.status(403).json({ error: 'Insufficient permissions' });
+    if (user.role === 'vendedor' && !user.odoo_user_id) return res.status(403).json({ error: 'La cuenta no está vinculada con un vendedor de Odoo' });
+    req.authUser = user;
+    next();
+  } catch (error) { next(error); }
+};

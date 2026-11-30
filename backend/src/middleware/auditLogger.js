@@ -3,7 +3,8 @@ import { auditLogModel } from '../models/auditLogModel.js';
 const MODULES = [
   ['/api/gasoline-records', 'gasolina'], ['/api/maintenance-records', 'mantenimiento'],
   ['/api/inventory', 'inventario'], ['/api/vehicles', 'vehículos'], ['/api/drivers', 'conductores'],
-  ['/api/routes', 'rutas'], ['/api/users', 'usuarios'], ['/api/expedientes', 'expedientes']
+  ['/api/routes', 'rutas'], ['/api/users', 'usuarios'], ['/api/expedientes', 'expedientes'],
+  ['/api/forecast', 'forecast']
 ];
 const ACTIONS = { POST: 'agregar', PUT: 'modificar', PATCH: 'modificar', DELETE: 'eliminar' };
 const SENSITIVE_KEYS = ['password', 'confirmPassword', 'token', 'authorization', 'archivo_data', 'firma_archivo_data'];
