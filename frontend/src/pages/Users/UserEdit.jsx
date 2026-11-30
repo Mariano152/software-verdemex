@@ -27,6 +27,7 @@ export default function UserEdit() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [isProtectedAdmin, setIsProtectedAdmin] = useState(false);
   const selectableOdooSellers = odooSellers.filter((seller) => !seller.hasAccount || String(seller.accountUserId) === String(id));
   const pendingOdooSellers = odooSellers.filter((seller) => !seller.hasAccount);
 
@@ -52,6 +53,7 @@ export default function UserEdit() {
         });
         setDrivers(driverOptions);
         setOdooSellers(catalog.odooSellers || []);
+        setIsProtectedAdmin(Boolean(user.isSuperuser));
       } catch (loadError) {
         setError(loadError.message);
       } finally {
@@ -121,33 +123,33 @@ export default function UserEdit() {
           <div className="form-row">
             <div className="form-group">
               <label>Nombre *</label>
-              <input type="text" name="firstName" value={formData.firstName} onChange={handleChange} required />
+              <input type="text" name="firstName" value={formData.firstName} onChange={handleChange} disabled={isProtectedAdmin} required />
             </div>
             <div className="form-group">
               <label>Apellido *</label>
-              <input type="text" name="lastName" value={formData.lastName} onChange={handleChange} required />
+              <input type="text" name="lastName" value={formData.lastName} onChange={handleChange} disabled={isProtectedAdmin} required />
             </div>
           </div>
           <div className="form-row">
             <div className="form-group">
               <label>Correo *</label>
-              <input type="email" name="email" value={formData.email} onChange={handleChange} required />
+              <input type="email" name="email" value={formData.email} onChange={handleChange} disabled={isProtectedAdmin} required />
             </div>
             <div className="form-group">
               <label>Username *</label>
-              <input type="text" name="username" value={formData.username} onChange={handleChange} required />
+              <input type="text" name="username" value={formData.username} onChange={handleChange} disabled={isProtectedAdmin} required />
             </div>
           </div>
         </section>
 
-        {formData.role === 'admin' ? <PermissionSelector value={formData.permissions} onChange={(permissions) => setFormData((current) => ({ ...current, permissions }))} /> : null}
+        {formData.role === 'admin' && !isProtectedAdmin ? <PermissionSelector value={formData.permissions} onChange={(permissions) => setFormData((current) => ({ ...current, permissions }))} /> : null}
 
         <section className="form-section">
           <h3>Configuracion de Acceso</h3>
           <div className="form-row">
             <div className="form-group">
               <label>Tipo de usuario *</label>
-              <select name="role" value={formData.role} onChange={handleChange} required>
+              <select name="role" value={formData.role} onChange={handleChange} disabled={isProtectedAdmin} required>
                 <option value="conductor">Conductor</option>
                 <option value="vendedor">Vendedor</option>
                 <option value="admin">Admin</option>
@@ -180,7 +182,7 @@ export default function UserEdit() {
           <div className="form-row">
             <div className="form-group">
               <label>Nueva contrasena</label>
-              <input type="password" name="password" value={formData.password} onChange={handleChange} minLength="6" />
+              <input type="password" name="password" value={formData.password} onChange={handleChange} minLength="6" disabled={isProtectedAdmin} />
             </div>
           </div>
         </section>

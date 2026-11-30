@@ -70,6 +70,9 @@ export const requireForecastAccess = async (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     const user = await userModel.findById(req.user.id);
     if (!user || !['admin', 'vendedor'].includes(user.role)) return res.status(403).json({ error: 'Insufficient permissions' });
+    if (user.role === 'admin' && !isSuperuser(user) && (!Array.isArray(user.permissions) || !user.permissions.includes('forecast.view'))) {
+      return res.status(403).json({ error: 'No tienes permiso para acceder al módulo de Forecast' });
+    }
     if (user.role === 'vendedor' && !user.odoo_user_id) return res.status(403).json({ error: 'La cuenta no está vinculada con un vendedor de Odoo' });
     req.authUser = user;
     next();

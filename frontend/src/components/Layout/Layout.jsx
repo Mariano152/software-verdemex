@@ -48,7 +48,7 @@ const MENU_PERMISSIONS = {
   '/dashboard': 'dashboard.view', '/gasoline': 'gasoline.view', '/inventory': 'inventory.view',
   '/maintenance': 'vehicles.maintenance', '/vehicles': 'vehicles.view', '/drivers': 'drivers.view',
   '/calificar': 'drivers.rate', '/routes': 'routes.view', '/analytics': 'analytics.view', '/sales': 'sales.view', '/users': 'users.manage',
-  '/notifications': 'notifications.view'
+  '/notifications': 'notifications.view', '/forecast': 'forecast.view'
 };
 
 export default function Layout({ children }) {
@@ -70,7 +70,7 @@ export default function Layout({ children }) {
   };
 
   const menuItems = (user?.role === 'conductor' ? DRIVER_MENU_ITEMS : user?.role === 'vendedor' ? SELLER_MENU_ITEMS : ADMIN_MENU_ITEMS)
-    .filter((item) => !MENU_PERMISSIONS[item.path] || user?.permissions === 'all' || user?.permissions?.includes(MENU_PERMISSIONS[item.path]));
+    .filter((item) => (user?.role === 'vendedor' && item.path === '/forecast') || !MENU_PERMISSIONS[item.path] || user?.permissions === 'all' || user?.permissions?.includes(MENU_PERMISSIONS[item.path]));
 
   const currentSection = SECTION_METADATA.find(({ match }) => location.pathname.startsWith(match)) || {
     section: 'Panel',

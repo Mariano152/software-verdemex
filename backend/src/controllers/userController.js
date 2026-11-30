@@ -139,11 +139,16 @@ export const userController = {
         return res.status(404).json({ message: 'Usuario no encontrado' });
       }
 
-      if (isSuperuser(existingUser)) {
-        return res.status(403).json({ message: 'El superusuario principal no puede ser modificado' });
-      }
-
       const payload = buildUserPayload(req.body);
+      if (isSuperuser(existingUser)) {
+        const identityChanged = payload.role !== 'admin'
+          || payload.email !== existingUser.email
+          || payload.username !== existingUser.username
+          || payload.firstName !== existingUser.first_name
+          || payload.lastName !== existingUser.last_name
+          || Boolean(payload.password);
+        if (identityChanged) return res.status(403).json({ message: 'En la cuenta principal sólo se puede modificar el vínculo comercial con Odoo' });
+      }
       const validationError = await validateUserPayload(payload, id);
       if (validationError) {
         return res.status(400).json({ message: validationError });
@@ -166,7 +171,7 @@ export const userController = {
         driverId: payload.role === 'conductor' ? payload.driverId : null,
         odooUserId: ['admin', 'vendedor'].includes(payload.role) ? payload.odooUserId : null,
         hashedPassword,
-        permissions: payload.role === 'admin' ? payload.permissions : []
+        permissions: isSuperuser(existingUser) ? (existingUser.permissions || []) : (payload.role === 'admin' ? payload.permissions : [])
       });
 
       res.json({

@@ -86,13 +86,20 @@ export const odooService = {
   },
 
   async getForecastCatalog() {
-    const [rawCustomers, rawSellers] = await Promise.all([
+    const [rawCustomers, rawSellers, rawInvoiceSellers] = await Promise.all([
       searchReadAll('res.partner', [['customer_rank', '>', 0], ['active', '=', true]], ['name', 'customer_rank', 'user_id'], 'name asc, id asc'),
-      searchReadAll('res.users', [['active', '=', true]], ['name', 'login'], 'name asc, id asc')
+      searchReadAll('res.users', [['active', '=', true]], ['name', 'login'], 'name asc, id asc'),
+      execute('account.move', 'read_group', [[
+        ['move_type', '=', 'out_invoice'],
+        ['state', '=', 'posted'],
+        ['invoice_user_id', '!=', false]
+      ], ['invoice_user_id'], ['invoice_user_id']], { lazy: false })
     ]);
+    const sellerIdsWithSales = new Set(rawInvoiceSellers.map((invoice) => relation(invoice.invoice_user_id)?.id).filter(Boolean));
+    const salesSellers = rawSellers.filter((seller) => sellerIdsWithSales.has(seller.id));
     let sellerGroups = new Map();
     try {
-      const usersWithGroups = await searchReadAll('res.users', [['id', 'in', rawSellers.map((row) => row.id)]], ['groups_id'], 'id asc');
+      const usersWithGroups = await searchReadAll('res.users', [['id', 'in', salesSellers.map((row) => row.id)]], ['groups_id'], 'id asc');
       sellerGroups = new Map(usersWithGroups.map((row) => [row.id, row.groups_id || []]));
     } catch {
       sellerGroups = new Map();
@@ -111,7 +118,7 @@ export const odooService = {
     }
     return {
       customers: rawCustomers.map((row) => ({ id: row.id, name: row.name, salespersonId: relation(row.user_id)?.id || null })),
-      sellers: rawSellers.map((row) => ({
+      sellers: salesSellers.map((row) => ({
         id: row.id,
         name: row.name,
         login: row.login,

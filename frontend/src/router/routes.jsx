@@ -154,7 +154,7 @@ export const routes = [
   },
   {
     path: '/forecast',
-    element: <ProtectedRoute element={<ForecastDashboard />} allowedRoles={['admin', 'vendedor']} />
+    element: <ProtectedRoute element={<ForecastDashboard />} allowedRoles={['admin', 'vendedor']} requiredPermission='forecast.view' permissionRoles={['admin']} />
   },
   {
     path: '/analytics',

@@ -1,5 +1,6 @@
 import { forecastModel } from '../models/forecastModel.js';
 import { odooService } from '../services/odooService.js';
+import { isSuperuser } from '../config/permissions.js';
 
 const integer = (value) => Number.parseInt(value, 10);
 const validPeriod = (year, month) => year >= 2020 && year <= 2100 && month >= 1 && month <= 12;
@@ -112,7 +113,7 @@ export const forecastController = {
 
   async setLock(req,res,next){
     try{
-      if(req.authUser.role!=='admin') return res.status(403).json({error:'Solo un administrador puede abrir o cerrar el forecast'});
+      if(req.authUser.role!=='admin' || (!isSuperuser(req.authUser) && !req.authUser.permissions?.includes('forecast.manage'))) return res.status(403).json({error:'No tienes permiso para abrir o cerrar el forecast'});
       const year=integer(req.body.year),month=integer(req.body.month);
       if(!validPeriod(year,month) || typeof req.body.locked!=='boolean') return res.status(400).json({error:'Periodo y estado requeridos'});
       const period=await forecastModel.setPeriodLock(year,month,req.body.locked,req.user.id);

@@ -1,7 +1,7 @@
 export const SUPERUSER_IDENTIFIERS = ['adminverdemex.local', 'admin@verdemex.local'];
 
 export const PERMISSIONS = [
-  'dashboard.view', 'analytics.view', 'sales.view',
+  'dashboard.view', 'analytics.view', 'sales.view', 'forecast.view', 'forecast.manage',
   'vehicles.view', 'vehicles.create', 'vehicles.edit', 'vehicles.delete',
   'vehicles.parameters', 'vehicles.maintenance', 'vehicles.photos', 'vehicles.documents',
   'gasoline.view', 'gasoline.manage', 'inventory.view', 'inventory.manage',
@@ -18,7 +18,8 @@ export const sanitizePermissions = (permissions) => {
     'vehicles.create': 'vehicles.view', 'vehicles.edit': 'vehicles.view', 'vehicles.delete': 'vehicles.view',
     'vehicles.parameters': 'vehicles.view', 'vehicles.maintenance': 'vehicles.view', 'vehicles.photos': 'vehicles.view', 'vehicles.documents': 'vehicles.view',
     'gasoline.manage': 'gasoline.view', 'inventory.manage': 'inventory.view',
-    'drivers.manage': 'drivers.view', 'drivers.rate': 'drivers.view', 'routes.manage': 'routes.view'
+    'drivers.manage': 'drivers.view', 'drivers.rate': 'drivers.view', 'routes.manage': 'routes.view',
+    'forecast.manage': 'forecast.view'
   };
   selected.forEach((permission) => { if (dependencies[permission]) selected.add(dependencies[permission]); });
   return [...selected];
