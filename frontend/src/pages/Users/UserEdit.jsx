@@ -74,6 +74,10 @@ export default function UserEdit() {
     }));
   };
 
+  const selectOdooSeller = (sellerId) => {
+    setFormData((current) => ({ ...current, odooUserId: sellerId ? String(sellerId) : '' }));
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
@@ -173,7 +177,15 @@ export default function UserEdit() {
           </div>
           {['vendedor', 'admin'].includes(formData.role) ? <>
             <div className="seller-account-status"><div><strong>{formData.role === 'admin' ? 'Responsabilidad comercial del administrador' : 'Vendedores todavía sin cuenta'}</strong><span>{pendingOdooSellers.length} pendientes</span></div><p>{formData.role === 'admin' ? 'Opcional: vincúlalo con Odoo si también debe llenar forecast y what-if de sus clientes.' : 'La cuenta debe estar vinculada con un vendedor activo de Odoo.'}</p></div>
-            <div className="form-row"><div className="form-group"><label>Vendedor de Odoo {formData.role === 'vendedor' ? '*' : '(opcional)'}</label><select name="odooUserId" value={formData.odooUserId} onChange={handleChange} required={formData.role === 'vendedor'}><option value="">{formData.role === 'admin' ? 'Sólo administrador, sin cartera propia' : 'Selecciona un vendedor'}</option>{selectableOdooSellers.map((seller) => <option key={seller.id} value={seller.id}>{seller.name} ({seller.login}){seller.isOdooAdmin ? ' · Administrador en Odoo' : ''}{seller.hasAccount ? ' · asignado a esta cuenta' : ' · pendiente'}</option>)}</select></div></div>
+            <div className="odoo-seller-grid edit-seller-grid">
+              {formData.role === 'admin' ? <button type="button" className={`odoo-seller-card admin-only-card ${!formData.odooUserId ? 'selected' : ''}`} onClick={() => selectOdooSeller('')}><div className="seller-card-heading"><strong>Sólo administrador</strong><em>Sin cartera</em></div><span>Mantiene sus permisos administrativos, pero no captura clientes propios.</span><small>{!formData.odooUserId ? 'Opción seleccionada' : 'Seleccionar esta opción'}</small></button> : null}
+              {selectableOdooSellers.map((seller) => {
+                const selected = String(formData.odooUserId) === String(seller.id);
+                return <button type="button" key={seller.id} className={`odoo-seller-card ${selected ? 'selected' : ''}`} onClick={() => selectOdooSeller(seller.id)}><div className="seller-card-heading"><strong>{seller.name}</strong>{seller.isOdooAdmin ? <em>Administrador en Odoo</em> : null}</div><span>{seller.login || 'Sin correo registrado en Odoo'}</span><small>{selected ? (formData.role === 'admin' ? 'Admin · también vendedor' : 'Vendedor vinculado') : 'Seleccionar y vincular'}</small></button>;
+              })}
+            </div>
+            {formData.role === 'vendedor' && !formData.odooUserId ? <div className="link-required-message">Selecciona una tarjeta para poder guardar esta cuenta de vendedor.</div> : null}
+            <input type="hidden" name="odooUserId" value={formData.odooUserId} required={formData.role === 'vendedor'} />
           </> : null}
         </section>
 
@@ -191,7 +203,7 @@ export default function UserEdit() {
           <button type="button" onClick={() => navigate('/users')} className="btn btn-secondary">
             Cancelar
           </button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
+          <button type="submit" className="btn btn-primary" disabled={saving || (formData.role === 'vendedor' && !formData.odooUserId)}>
             {saving ? 'Guardando...' : 'Guardar Cambios'}
           </button>
         </div>
