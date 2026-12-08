@@ -18,6 +18,12 @@ const monthBounds = (year, month) => ({
 });
 const sellerScope = (req, requested) => req.authUser.role === 'vendedor' ? req.authUser.id : (integer(requested) || null);
 const asAmount = (value) => Number(value);
+const validateAssignedCustomer = async (sellerUserId, partnerId) => {
+  const [catalog, sellers] = await Promise.all([odooService.getForecastCatalog(), forecastModel.listSellers()]);
+  const seller = sellers.find((row) => Number(row.id) === Number(sellerUserId));
+  const customer = catalog.customers.find((row) => Number(row.id) === Number(partnerId));
+  return Boolean(seller?.odoo_user_id && customer && Number(customer.salespersonId) === Number(seller.odoo_user_id));
+};
 
 export const forecastController = {
   async catalog(req, res, next) {
@@ -93,6 +99,7 @@ export const forecastController = {
       if (period.is_locked) return res.status(409).json({ error:'El forecast de este mes está cerrado. Un administrador debe abrirlo.' });
       const sellerUserId=sellerScope(req, req.body.sellerUserId);
       if (!sellerUserId) return res.status(400).json({ error:'Selecciona un vendedor' });
+      if (!await validateAssignedCustomer(sellerUserId, partnerId)) return res.status(403).json({ error:'Este cliente no está asignado al vendedor seleccionado en Odoo' });
       const entry=await forecastModel.upsertForecast({ periodId:period.id,sellerUserId,partnerId,customerName:String(req.body.customerName).trim(),amount,updatedBy:req.user.id });
       res.json({ entry });
     } catch(error){ next(error); }
@@ -106,6 +113,7 @@ export const forecastController = {
       if(req.authUser.role==='vendedor' && weekStart!==currentWeek) return res.status(409).json({error:'Esta semana ya terminó y no puede ser modificada'});
       const sellerUserId=sellerScope(req,req.body.sellerUserId);
       if(!sellerUserId) return res.status(400).json({error:'Selecciona un vendedor'});
+      if (!await validateAssignedCustomer(sellerUserId, partnerId)) return res.status(403).json({ error:'Este cliente no está asignado al vendedor seleccionado en Odoo' });
       const entry=await forecastModel.upsertWhatIf({sellerUserId,partnerId,customerName:String(req.body.customerName||'').trim(),weekStart,amount,updatedBy:req.user.id});
       res.json({entry});
     }catch(error){next(error);}
