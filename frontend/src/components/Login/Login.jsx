@@ -18,7 +18,11 @@ export default function Login() {
     try {
       const authUser = await login(identifier, password);
       if (authUser) {
-        const nextPath = authUser.role === 'conductor' ? '/profile' : '/dashboard';
+        const nextPath = authUser.role === 'conductor'
+          ? '/profile'
+          : authUser.role === 'vendedor'
+            ? '/forecast'
+            : '/dashboard';
         navigate(nextPath);
       }
     } finally {
