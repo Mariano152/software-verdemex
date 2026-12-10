@@ -3,7 +3,7 @@ import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTim
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
 import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
-import { GapLine, SummaryKpis } from './ForecastSummary';
+import { GapLine, SummaryBanner, SummaryKpis } from './ForecastSummary';
 import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
 
 const noForecast = (seller) => !(Number(seller.totals.forecast) > 0);
@@ -55,6 +55,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
   };
   return (
     <div className='fc-team'>
+      <SummaryBanner period={period} scope={filtered ? filtered.name : `Equipo · ${totals.completeness.sellers} vendedores`} />
       <div className='fc-scope-row'>
         <p className='fc-scope-note'>{filtered ? `Números de ${filtered.name}` : `Totales del equipo (${totals.completeness.sellers} vendedores)`} · {monthName(period.month)} {period.year}</p>
         <span className='fc-scope-actions'>

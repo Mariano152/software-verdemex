@@ -1,6 +1,6 @@
 import { LuChartBar } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
-import { barScale, money, pctLabel, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
+import { barScale, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
 
 /**
  * Gráficas del Resumen. Barras horizontales en HTML/CSS dentro de ChartFrame (en móvil se ve la gráfica
@@ -51,19 +51,33 @@ export function ForecastVsRealChart({ totals }) {
   const forecast = Number(totals.forecast) || 0;
   const whatIf = Number(totals.whatIfMonth) || 0;
   const real = Number(totals.realMonthComparable) || 0;
-  const scale = barScale([{ forecast, whatIf, real }], ['forecast', 'whatIf', 'real']);
+  const max = Math.max(forecast, whatIf, real, 1);
+  const columns = [
+    { key: 'forecast', label: 'Forecast', value: forecast },
+    { key: 'real', label: 'Real', value: real },
+    { key: 'whatIf', label: 'What-if', value: whatIf }
+  ];
+  const delta = real - forecast;
   return (
-    <ChartCard id='fc-ch-bullet' title='Forecast, what-if y real'
-      help='Compara el forecast mensual, la suma de los compromisos semanales del mes y lo facturado a clientes con forecast.'
+    <ChartCard id='fc-ch-bullet' title='Comparativo general'
+      help='Forecast mensual, venta real comparable y suma de los compromisos semanales del mes.'
       legend={['forecast', 'whatIf', 'real']}
       empty={forecast <= 0 && whatIf <= 0 && real <= 0 ? 'Todavía no hay forecast, compromisos ni facturación para comparar.' : null}>
-      <ChartFrame title='Forecast, what-if y real' designWidth={420}>
-        <div className='fc-bars fc-bars--comparison' role='img' aria-label={`Forecast ${money(forecast)}, what-if ${money(whatIf)}, real ${money(real)}`}>
-          <BarGroup scale={scale} values={[
-            { key: 'forecast', value: forecast },
-            { key: 'whatIf', value: whatIf },
-            { key: 'real', value: real, note: forecast > 0 ? `${pctLabel(totals.pctForecast)} del forecast` : null }
-          ]} />
+      <ChartFrame title='Forecast, real y what-if' designWidth={620}>
+        <div className='fc-comparison' role='img' aria-label={`Forecast ${money(forecast)}, real ${money(real)}, what-if ${money(whatIf)}, diferencia real menos forecast ${signedMoney(delta)}`}>
+          <div className='fc-comparison__plot' aria-hidden='true'>
+            {columns.map((column) => (
+              <div className='fc-comparison__column' key={column.key}>
+                <strong className='fc-num'>{money(column.value)}</strong>
+                <span className='fc-comparison__track'><i className={SERIES[column.key].className} style={{ height: `${Math.max(column.value > 0 ? 5 : 0, (column.value / max) * 100)}%` }} /></span>
+                <b>{column.label}</b>
+              </div>
+            ))}
+          </div>
+          <div className={`fc-comparison__delta ${delta >= 0 ? 'is-good' : 'is-bad'}`}>
+            <span>Delta real − forecast</span><strong className='fc-num'>{signedMoney(delta)}</strong>
+            <small>{forecast > 0 ? `${pctLabel(totals.pctForecast)} de avance` : 'Sin forecast capturado'}</small>
+          </div>
         </div>
       </ChartFrame>
     </ChartCard>

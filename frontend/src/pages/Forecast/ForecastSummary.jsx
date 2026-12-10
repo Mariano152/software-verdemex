@@ -3,6 +3,16 @@ import { Kpi, ProgressBar } from './ForecastBits';
 import { ForecastVsRealChart, TopClientsChart, WeeksChart } from './ForecastCharts';
 import { gapText, money, monthName, pctLabel, weekRangeText } from './forecastUtils';
 
+export function SummaryBanner({ period, scope }) {
+  return (
+    <header className='fc-report-banner'>
+      <span>GRUPO VERDEMEX · COMERCIAL</span>
+      <h2>Forecast · Resumen de ventas</h2>
+      <p>{monthName(period.month)} {period.year} · {scope}</p>
+    </header>
+  );
+}
+
 /** P5: lo facturado fuera de la comparación, en una línea corta y solo si existe. */
 function Extra({ amount, who }) {
   return amount > 0 ? <small className='fc-kpi__extra fc-num'>+{money(amount)} a clientes {who}</small> : null;
@@ -71,6 +81,7 @@ export function SellerSummary({ data, mine }) {
   const { period, week } = data;
   return (
     <div className='fc-summary-view'>
+      <SummaryBanner period={period} scope='Solo tu información' />
       <p className='fc-scope-note'>Tus números de {monthName(period.month)} {period.year}. Solo tu información.</p>
       <SummaryKpis totals={mine.totals} completeness={mine.completeness} week={week} />
       <div className='fc-charts'>
