@@ -1,6 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { LuArrowLeft } from 'react-icons/lu';
+import { PageHeader } from '../../components/PageState/PageState';
 import { mockDrivers } from '../../data/mockData';
+import DriverStars from '../Drivers/DriverStars';
 import './Reports.css';
 
 const DriverReports = () => {
@@ -12,49 +15,51 @@ const DriverReports = () => {
 
   return (
     <div className="report-page">
-      <div className="report-header">
-        <div>
-          <h1>👨‍✈️ Reporte de Conductores</h1>
-          <p className="subtitle">Desempeño y estadísticas de conductores</p>
-        </div>
-        <Link to="/analytics" className="btn btn-secondary">
-          ← Volver a Analytics
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Reportes"
+        title="Reporte de conductores"
+        caption="Desempeño y estadísticas de conductores."
+        actions={(
+          <Link to="/analytics" className="btn btn-outline">
+            <LuArrowLeft aria-hidden="true" />
+            Volver a Análisis
+          </Link>
+        )}
+      />
 
       {/* STATS */}
       <div className="report-stats">
         <div className="stat-box">
-          <span className="stat-label">Total Conductores</span>
-          <p className="stat-value">{mockDrivers.length}</p>
+          <span className="stat-label">Total de conductores</span>
+          <p className="stat-value vx-num">{mockDrivers.length}</p>
         </div>
         <div className="stat-box">
-          <span className="stat-label">Rating Promedio</span>
-          <p className="stat-value">{averageRating}⭐</p>
+          <span className="stat-label">Rating promedio</span>
+          <p className="stat-value vx-num">{averageRating}</p>
         </div>
         <div className="stat-box">
-          <span className="stat-label">Viajes Totales</span>
-          <p className="stat-value">{totalTrips}</p>
+          <span className="stat-label">Viajes totales</span>
+          <p className="stat-value vx-num">{totalTrips.toLocaleString('es-MX')}</p>
         </div>
         <div className="stat-box">
-          <span className="stat-label">Viajes Promedio</span>
-          <p className="stat-value">{averageTrips}</p>
+          <span className="stat-label">Viajes promedio</span>
+          <p className="stat-value vx-num">{averageTrips}</p>
         </div>
       </div>
 
       {/* TABLE */}
-      <div className="report-table-container">
+      <div className="report-table-container table-scroll" tabIndex={0} role="region" aria-label="Reporte de conductores">
         <table className="report-table">
           <thead>
             <tr>
-              <th>Nombre</th>
-              <th>Email</th>
-              <th>Teléfono</th>
-              <th>Estado</th>
-              <th>Rating</th>
-              <th>Viajes</th>
-              <th>Experiencia</th>
-              <th>Licencia Vence</th>
+              <th scope="col">Nombre</th>
+              <th scope="col">Correo</th>
+              <th scope="col">Teléfono</th>
+              <th scope="col">Estado</th>
+              <th scope="col" className="vx-num-cell">Rating</th>
+              <th scope="col" className="vx-num-cell">Viajes</th>
+              <th scope="col" className="vx-num-cell">Experiencia</th>
+              <th scope="col">Vencimiento de licencia</th>
             </tr>
           </thead>
           <tbody>
@@ -68,9 +73,9 @@ const DriverReports = () => {
                     {driver.status}
                   </span>
                 </td>
-                <td>{driver.rating.toFixed(1)}⭐</td>
-                <td>{driver.totalTrips}</td>
-                <td>{driver.experience} años</td>
+                <td className="vx-num-cell">{driver.rating.toFixed(1)} <DriverStars rating={driver.rating * 2} /></td>
+                <td className="vx-num-cell">{driver.totalTrips.toLocaleString('es-MX')}</td>
+                <td className="vx-num-cell">{driver.experience} años</td>
                 <td>{driver.licenseExpiry}</td>
               </tr>
             ))}

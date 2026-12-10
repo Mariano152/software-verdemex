@@ -85,7 +85,7 @@
   margin: 0;
   font-size: 1.5rem;
   font-weight: 700;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 /* ============================================
@@ -111,11 +111,11 @@
 }
 
 .filter-btn:hover {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .filter-btn.active {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   border-bottom-color: var(--color-primary);
 }
 
@@ -218,7 +218,7 @@
 
 .link-btn {
   display: inline-block;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   text-decoration: none;
   font-weight: 600;
   transition: all 0.3s ease;
@@ -325,7 +325,7 @@
 
 .timeline-model {
   font-size: 0.9rem;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 /* ============================================

@@ -207,12 +207,6 @@ export default function VehicleMaintenanceSection({
     return '#3498db';
   };
 
-  const getStateLabel = (state) => {
-    if (state === 'activo') return 'Activo';
-    if (state === 'inactivo') return 'Inactivo';
-    if (state === 'en_mantenimiento') return 'Mantenimiento';
-    return state;
-  };
 
   const calculateProgress = () => {
     const reviewed = editedElements.filter((element) => element.estatus);
@@ -254,7 +248,7 @@ export default function VehicleMaintenanceSection({
 
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Elementos y estado guardados correctamente'
       });
       setIsEditing(false);
@@ -357,7 +351,7 @@ export default function VehicleMaintenanceSection({
 
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: recordId ? 'Registro actualizado correctamente' : 'Registro creado correctamente'
       });
       setTimeout(() => setNotification(null), 2500);
@@ -383,7 +377,7 @@ export default function VehicleMaintenanceSection({
       setSelectedRecord(null);
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Registro eliminado correctamente'
       });
       setTimeout(() => setNotification(null), 2500);
@@ -496,21 +490,21 @@ export default function VehicleMaintenanceSection({
     if (!latestOilChange) {
       return {
         ready: false,
-        message: 'Aun no hay un mantenimiento marcado como cambio de aceite.'
+        message: 'Aún no hay un mantenimiento marcado como cambio de aceite.'
       };
     }
 
     if (!operationParameters?.tiempo_cambio_aceite_meses && !operationParameters?.distancia_cambio_aceite_km) {
       return {
         ready: false,
-        message: 'Configura primero los parametros de cambio de aceite para ver el seguimiento.'
+        message: 'Configura primero los parámetros de cambio de aceite para ver el seguimiento.'
       };
     }
 
     if (!latestOilChange?.fecha_servicio) {
       return {
         ready: false,
-        message: 'El ultimo cambio de aceite no tiene una fecha de servicio valida.'
+        message: 'El último cambio de aceite no tiene una fecha de servicio válida.'
       };
     }
 
@@ -519,7 +513,7 @@ export default function VehicleMaintenanceSection({
     if (Number.isNaN(oilDate.getTime())) {
       return {
         ready: false,
-        message: 'No se pudo leer la fecha del ultimo cambio de aceite.'
+        message: 'No se pudo leer la fecha del último cambio de aceite.'
       };
     }
 
@@ -582,8 +576,8 @@ export default function VehicleMaintenanceSection({
       timeColor: buildProgressColor(timeProgress),
       distanceColor: buildProgressColor(distanceProgress),
       elapsedTimeLabel: buildElapsedTimeLabel(latestOilChange.fecha_servicio),
-      timeRemainingLabel: hasTimeConfig ? buildTimeRemainingLabel(dueDate) : 'Sin parametro de tiempo',
-      distanceRemainingLabel: hasDistanceConfig ? buildDistanceRemainingLabel(currentMileage, dueMileage) : 'Sin parametro de kilometraje'
+      timeRemainingLabel: hasTimeConfig ? buildTimeRemainingLabel(dueDate) : 'Sin parámetro de tiempo',
+      distanceRemainingLabel: hasDistanceConfig ? buildDistanceRemainingLabel(currentMileage, dueMileage) : 'Sin parámetro de kilometraje'
     };
   }, [gasolineRecords, operationParameters, records]);
 
@@ -594,7 +588,7 @@ export default function VehicleMaintenanceSection({
           <button className='btn-back' onClick={onBack}>Volver</button>
           <div className='header-info'>
             <h2>Seguridad y Mantenimiento</h2>
-            <p className='header-caption'>Estado, historial del vehiculo y checklist de seguridad</p>
+            <p className='header-caption'>Estado, historial del vehículo y checklist de seguridad</p>
           </div>
         </div>
         <div className='header-right'>
@@ -623,7 +617,7 @@ export default function VehicleMaintenanceSection({
 
       <div className='state-section'>
         <div className='state-container'>
-          <h3>Estado del vehiculo</h3>
+          <h3>Estado del vehículo</h3>
           {isEditing ? (
             <div className='state-buttons-group'>
               {VEHICLE_STATE_OPTIONS.map((stateOption) => (
@@ -637,7 +631,7 @@ export default function VehicleMaintenanceSection({
               ))}
             </div>
           ) : (
-            <div className='state-buttons-group state-buttons-readonly' aria-label='Estado actual del vehiculo'>
+            <div className='state-buttons-group state-buttons-readonly' aria-label='Estado actual del vehículo'>
               {VEHICLE_STATE_OPTIONS.map((stateOption) => (
                 <div
                   key={stateOption.value}
@@ -662,7 +656,7 @@ export default function VehicleMaintenanceSection({
         <div className='maintenance-history-header'>
           <div>
             <h3>Historial de mantenimiento</h3>
-            <p>Registra trabajos realizados, costos y facturas del vehiculo.</p>
+            <p>Registra trabajos realizados, costos y facturas del vehículo.</p>
           </div>
           <button type='button' className='maintenance-add-btn' onClick={openNewRecordModal}>
             Agregar mantenimiento
@@ -673,7 +667,7 @@ export default function VehicleMaintenanceSection({
           <div className='oil-progress-panel-head'>
             <div>
               <h4>Seguimiento de cambio de aceite</h4>
-              <p>Solo se toma en cuenta el ultimo mantenimiento marcado como cambio de aceite.</p>
+              <p>Solo se toma en cuenta el último mantenimiento marcado como cambio de aceite.</p>
             </div>
           </div>
 
@@ -700,7 +694,7 @@ export default function VehicleMaintenanceSection({
                   <span>Tiempo</span>
                   <strong>{oilTracking.hasTimeConfig ? `${Math.round(oilTracking.timeProgress)}%` : '-'}</strong>
                 </div>
-                <div className='progress-bar oil-progress-bar'>
+                <div className='progress-bar oil-progress-bar' aria-hidden='true'>
                   <div
                     className='progress-fill'
                     style={{ width: `${oilTracking.timeProgress}%`, background: oilTracking.timeColor }}
@@ -708,7 +702,7 @@ export default function VehicleMaintenanceSection({
                 </div>
                 <p className='oil-progress-main'>Lleva {oilTracking.elapsedTimeLabel} y falta {oilTracking.timeRemainingLabel}</p>
                 <div className='oil-progress-meta'>
-                  <span>Ultimo cambio: {formatDate(oilTracking.lastOilChangeDate)}</span>
+                  <span>Último cambio: {formatDate(oilTracking.lastOilChangeDate)}</span>
                   <span>Vence: {formatDate(oilTracking.dueDate)}</span>
                 </div>
               </article>
@@ -718,7 +712,7 @@ export default function VehicleMaintenanceSection({
                   <span>Kilometraje</span>
                   <strong>{oilTracking.hasDistanceConfig ? `${Math.round(oilTracking.distanceProgress)}%` : '-'}</strong>
                 </div>
-                <div className='progress-bar oil-progress-bar'>
+                <div className='progress-bar oil-progress-bar' aria-hidden='true'>
                   <div
                     className='progress-fill'
                     style={{ width: `${oilTracking.distanceProgress}%`, background: oilTracking.distanceColor }}
@@ -748,7 +742,7 @@ export default function VehicleMaintenanceSection({
               type='search'
               value={recordSearchTerm}
               onChange={(event) => setRecordSearchTerm(event.target.value)}
-              placeholder='Titulo, tipo, proveedor u observaciones'
+              placeholder='Título, tipo, proveedor u observaciones'
             />
           </div>
 
@@ -776,7 +770,7 @@ export default function VehicleMaintenanceSection({
         <div className='maintenance-records-list'>
           {records.length === 0 ? (
             <div className='maintenance-empty-state'>
-              <p>Aun no hay mantenimientos registrados para este vehiculo.</p>
+              <p>Aún no hay mantenimientos registrados para este vehículo.</p>
               <button type='button' className='maintenance-add-btn maintenance-add-btn-inline' onClick={openNewRecordModal}>
                 Agregar primer mantenimiento
               </button>
@@ -821,8 +815,8 @@ export default function VehicleMaintenanceSection({
 
                   <div className='maintenance-record-body'>
                     <div>
-                      <span className='record-label'>Descripcion</span>
-                      <p>{record.descripcion || 'Sin descripcion'}</p>
+                      <span className='record-label'>Descripción</span>
+                      <p>{record.descripcion || 'Sin descripción'}</p>
                     </div>
                     <div>
                       <span className='record-label'>Observaciones</span>
@@ -954,18 +948,18 @@ export default function VehicleMaintenanceSection({
                 </div>
 
                 <div className='element-observation'>
-                  <label htmlFor={`obs-${catalogElement.id}`}>Observacion</label>
+                  <label htmlFor={`obs-${catalogElement.id}`}>Observación</label>
                   {isEditing ? (
                     <textarea
                       id={`obs-${catalogElement.id}`}
                       value={existing?.observaciones || ''}
                       onChange={(event) => handleObservationChange(catalogElement.id, event.target.value)}
-                      placeholder='Agregar observacion para este elemento'
+                      placeholder='Agregar observación para este elemento'
                       rows={3}
                     />
                   ) : (
                     <div className='observation-readonly'>
-                      {existing?.observaciones?.trim() || 'Sin observacion'}
+                      {existing?.observaciones?.trim() || 'Sin observación'}
                     </div>
                   )}
                 </div>

@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import NotificationModal from '../../components/Notifications/NotificationModal';
-import { buildDriverStars, formatDriverRating } from '../Drivers/driverFormatting';
+import { LuLogOut } from 'react-icons/lu';
+import { PageSkeleton, PageState } from '../../components/PageState/PageState';
+import FilterPanel from '../../components/FilterPanel/FilterPanel';
+import { formatDriverRating } from '../Drivers/driverFormatting';
+import DriverStars from '../Drivers/DriverStars';
 import {
   buildWeekOptions,
   fetchInternetCurrentDateString,
@@ -9,6 +13,7 @@ import {
   resolveWeekFromDate
 } from '../Drivers/driverRatingWeeks';
 import './Profile.css';
+import { buildDownloadUrl, DOWNLOAD_TOKEN_REFRESH_MS, fetchAuthorizedFile, getDownloadToken } from '../../lib/downloadToken';
 
 const normalizeText = (value) => String(value || '').trim().toLowerCase();
 
@@ -39,14 +44,6 @@ const extractSignatureFiles = (record) => {
   }
 };
 
-const buildAuthorizedDownloadUrl = (url, inline = false) => {
-  const token = localStorage.getItem('authToken');
-  if (!url) return '';
-  const separator = url.includes('?') ? '&' : '?';
-  const inlineFlag = inline ? '&inline=1' : '';
-  return `${url}${separator}downloadToken=${encodeURIComponent(token || '')}${inlineFlag}`;
-};
-
 const formatDate = (value) => {
   if (!value) return '-';
   const date = new Date(value);
@@ -71,8 +68,8 @@ const buildNotificationItems = ({ driver, ratings, currentWeek, gasolineSignatur
   if (!driver?.id) {
     items.push({
       type: 'warning',
-      title: 'Cuenta pendiente de vinculacion',
-      message: 'Tu usuario aun no esta vinculado correctamente a un conductor.'
+      title: 'Cuenta pendiente de vinculación',
+      message: 'Tu usuario aún no esta vinculado correctamente a un conductor.'
     });
   }
 
@@ -80,14 +77,14 @@ const buildNotificationItems = ({ driver, ratings, currentWeek, gasolineSignatur
     items.push({
       type: 'info',
       title: 'Sin ratings capturados',
-      message: 'Aun no se registra ningun rating semanal para tu cuenta.'
+      message: 'Aún no se registra ningún rating semanal para tu cuenta.'
     });
   }
 
   if (latestRating && Number(latestRating.calificacion || 0) < 7) {
     items.push({
       type: 'warning',
-      title: 'Revision de desempeno',
+      title: 'Revisión de desempeño',
       message: `Tu rating mas reciente fue ${formatDriverRating(latestRating.calificacion)} / 10.`
     });
   }
@@ -104,7 +101,7 @@ const buildNotificationItems = ({ driver, ratings, currentWeek, gasolineSignatur
     items.push({
       type: 'warning',
       title: 'Firma de diesel pendiente',
-      message: `${record.factura || record.titulo || 'Carga'} · ${record.placa_snapshot || record.vehiculo_placa || 'Vehiculo'}`,
+      message: `${record.factura || record.titulo || 'Carga'} · ${record.placa_snapshot || record.vehiculo_placa || 'Vehículo'}`,
       actionRecordId: String(record.id),
       actionLabel: `Firmar ${record.factura || record.titulo || 'carga'}`
     });
@@ -134,6 +131,10 @@ export default function Profile() {
   const [signatureNotes, setSignatureNotes] = useState('');
   const [signingRecordId, setSigningRecordId] = useState('');
   const [submittingSignature, setSubmittingSignature] = useState(false);
+  const [downloadToken, setDownloadToken] = useState(null);
+  const [downloadTokenFailed, setDownloadTokenFailed] = useState(false);
+  // URL fija por archivo: al renovar el token no se cambia el src de imágenes ya cargadas.
+  const [signatureImageUrls, setSignatureImageUrls] = useState({});
 
   useEffect(() => {
     const loadPortal = async () => {
@@ -182,8 +183,62 @@ export default function Profile() {
     }
   }, [user]);
 
-  const ratings = portalData?.driver?.weeklyRatings || [];
-  const gasolineSignatureRecords = portalData?.driver?.gasolineSignatureRecords || [];
+  const ratings = useMemo(() => portalData?.driver?.weeklyRatings || [], [portalData]);
+  const gasolineSignatureRecords = useMemo(() => portalData?.driver?.gasolineSignatureRecords || [], [portalData]);
+  const hasSignatureImages = gasolineSignatureRecords.some((record) => extractSignatureFiles(record).length > 0);
+
+  // Las vistas previas <img> no pueden enviar Authorization: usan un token de
+  // descarga de 15 min que se renueva periódicamente (nunca el token de sesión).
+  useEffect(() => {
+    if (!hasSignatureImages) return undefined;
+    let active = true;
+    const refresh = () => getDownloadToken().then((token) => {
+      if (!active) return;
+      setDownloadTokenFailed(!token);
+      if (token) setDownloadToken(token);
+    });
+    refresh();
+    const intervalId = window.setInterval(refresh, DOWNLOAD_TOKEN_REFRESH_MS);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [hasSignatureImages]);
+
+  const rawSignatureRecords = portalData?.driver?.gasolineSignatureRecords;
+  useEffect(() => {
+    if (!downloadToken || !Array.isArray(rawSignatureRecords)) return;
+    setSignatureImageUrls((current) => {
+      let next = current;
+      rawSignatureRecords.forEach((record) => {
+        extractSignatureFiles(record).forEach((fileInfo) => {
+          const key = fileInfo.download_url;
+          if (key && !next[key]) {
+            if (next === current) next = { ...current };
+            next[key] = buildDownloadUrl(key, downloadToken, { inline: true });
+          }
+        });
+      });
+      return next;
+    });
+  }, [downloadToken, rawSignatureRecords]);
+
+  // Si una vista previa falla (p. ej. el token de 15 min ya expiró), se reconstruye su URL con el
+  // token vigente. Solo un reintento por token y archivo, para no entrar en un ciclo de errores.
+  const signatureRetryRef = useRef({});
+  const handleSignatureImageError = useCallback(async (key) => {
+    if (!key) return;
+    // Se fuerza un token nuevo: el guardado pudo ser rechazado por el servidor aunque parezca vigente.
+    const token = await getDownloadToken({ forceRefresh: true });
+    if (!token) {
+      setDownloadTokenFailed(true);
+      return;
+    }
+    if (signatureRetryRef.current[key] === token) return;
+    signatureRetryRef.current[key] = token;
+    setDownloadToken((current) => (current === token ? current : token));
+    setSignatureImageUrls((current) => ({ ...current, [key]: buildDownloadUrl(key, token, { inline: true }) }));
+  }, []);
   const availableYears = useMemo(() => (
     Array.from(new Set(ratings.map((item) => String(item.rating_year || '')).filter(Boolean))).sort((a, b) => Number(b) - Number(a))
   ), [ratings]);
@@ -261,9 +316,8 @@ export default function Profile() {
   }, [gasolineSignatureRecords, signatureDateFrom, signatureDateTo, signatureSearch, signatureStatus]);
 
   const handleDownload = async (fileInfo) => {
-    const token = localStorage.getItem('authToken');
-    const separator = fileInfo.download_url.includes('?') ? '&' : '?';
-    const response = await fetch(`${fileInfo.download_url}${separator}downloadToken=${encodeURIComponent(token || '')}`);
+    // La sesión va en el encabezado Authorization, nunca en la URL.
+    const response = await fetchAuthorizedFile(fileInfo.download_url);
 
     if (!response.ok) {
       throw new Error('No se pudo descargar el archivo');
@@ -340,11 +394,21 @@ export default function Profile() {
   };
 
   if (loading) {
-    return <div className="profile-page"><div className="profile-empty-card"><p>Cargando portal...</p></div></div>;
+    return <div className="profile-page"><PageSkeleton tiles={4} panels={2} rows={0} label="Cargando portal…" /></div>;
   }
 
   if (error) {
-    return <div className="profile-page"><div className="profile-empty-card"><p>Error: {error}</p></div></div>;
+    return (
+      <div className="profile-page">
+        <PageState
+          variant="error"
+          boxed
+          title="No pudimos cargar tu portal"
+          text={error}
+          action={<button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reintentar</button>}
+        />
+      </div>
+    );
   }
 
   if (user?.role !== 'conductor') {
@@ -359,12 +423,15 @@ export default function Profile() {
               <p className="profile-subtitle">Perfil general de acceso al sistema.</p>
             </div>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={logout}>Cerrar sesion</button>
+          <button type="button" className="btn btn-outline profile-logout-btn" onClick={logout}>
+          <LuLogOut aria-hidden="true" />
+          Cerrar sesión
+        </button>
         </div>
 
         <div className="profile-grid">
           <section className="profile-card">
-            <h3>Datos de acceso</h3>
+            <h2>Datos de acceso</h2>
             <div className="profile-detail-list">
               <p><strong>Correo</strong><span>{user?.email || '-'}</span></p>
               <p><strong>Username</strong><span>{user?.username || '-'}</span></p>
@@ -397,28 +464,31 @@ export default function Profile() {
             </div>
           </div>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={logout}>Cerrar sesion</button>
+        <button type="button" className="btn btn-outline profile-logout-btn" onClick={logout}>
+          <LuLogOut aria-hidden="true" />
+          Cerrar sesión
+        </button>
       </div>
 
       <div className="profile-stats-grid">
         <article className="profile-stat-card">
           <span className="profile-stat-label">Rating promedio</span>
-          <strong>{formatDriverRating(averageRating)} / 10</strong>
-          <span>{buildDriverStars(averageRating)}</span>
+          <strong className="vx-num">{formatDriverRating(averageRating)} / 10</strong>
+          <DriverStars rating={averageRating} />
         </article>
         <article className="profile-stat-card">
           <span className="profile-stat-label">Ratings registrados</span>
-          <strong>{ratings.length}</strong>
+          <strong className="vx-num">{ratings.length}</strong>
           <span>Semanas evaluadas</span>
         </article>
         <article className="profile-stat-card">
-          <span className="profile-stat-label">Ultimo rating</span>
-          <strong>{latestRating ? formatDriverRating(latestRating.calificacion) : '-'}</strong>
+          <span className="profile-stat-label">Último rating</span>
+          <strong className="vx-num">{latestRating ? formatDriverRating(latestRating.calificacion) : '-'}</strong>
           <span>{latestRating ? `Semana ${latestRating.week_number} / ${latestRating.rating_year}` : 'Sin registros'}</span>
         </article>
         <article className="profile-stat-card">
           <span className="profile-stat-label">Notificaciones</span>
-          <strong>{notifications.length}</strong>
+          <strong className="vx-num">{notifications.length}</strong>
           <span>Avisos del sistema</span>
         </article>
       </div>
@@ -427,25 +497,25 @@ export default function Profile() {
         <section className="profile-card">
           <div className="section-heading">
             <div>
-              <h3>Mis datos</h3>
-              <p>Informacion general de tu cuenta y conductor asignado.</p>
+              <h2>Mis datos</h2>
+              <p>Información general de tu cuenta y conductor asignado.</p>
             </div>
           </div>
 
           <div className="profile-detail-list">
             <p><strong>Correo</strong><span>{user?.email || '-'}</span></p>
             <p><strong>Username</strong><span>{user?.username || '-'}</span></p>
-            <p><strong>Telefono</strong><span>{driver?.telefono || '-'}</span></p>
+            <p><strong>Teléfono</strong><span>{driver?.telefono || '-'}</span></p>
             <p><strong>NSS</strong><span>{driver?.numero_seguro_social || '-'}</span></p>
             <p><strong>Domicilio</strong><span>{driver?.domicilio || '-'}</span></p>
-            <p><strong>Descripcion</strong><span>{driver?.descripcion || 'Sin descripcion capturada'}</span></p>
+            <p><strong>Descripción</strong><span>{driver?.descripcion || 'Sin descripción capturada'}</span></p>
           </div>
         </section>
 
         <section className="profile-card notifications-card">
           <div className="section-heading">
             <div>
-              <h3>Notificaciones</h3>
+              <h2>Notificaciones</h2>
               <p>Este apartado muestra avisos operativos y cargas de diesel pendientes por firmar.</p>
             </div>
           </div>
@@ -453,7 +523,7 @@ export default function Profile() {
           <div className="notifications-list">
             {notifications.map((item, index) => (
               <article key={`${item.title}-${index}`} className={`notification-item ${item.type}`}>
-                <h4>{item.title}</h4>
+                <h3>{item.title}</h3>
                 <p>{item.message}</p>
                 {item.actionRecordId ? (
                   <button
@@ -471,10 +541,11 @@ export default function Profile() {
       </div>
 
       <section className="profile-card profile-section-switcher">
-        <div className="profile-section-toggle">
+        <div className="profile-section-toggle" role="group" aria-label="Sección del portal">
           <button
             type="button"
             className={`profile-section-tab ${activePortalSection === 'signatures' ? 'active' : ''}`}
+            aria-pressed={activePortalSection === 'signatures'}
             onClick={() => setActivePortalSection('signatures')}
           >
             Firmas de diesel
@@ -482,6 +553,7 @@ export default function Profile() {
           <button
             type="button"
             className={`profile-section-tab ${activePortalSection === 'ratings' ? 'active' : ''}`}
+            aria-pressed={activePortalSection === 'ratings'}
             onClick={() => setActivePortalSection('ratings')}
           >
             Historial de ratings
@@ -493,14 +565,18 @@ export default function Profile() {
         <section className="profile-card profile-ratings-card">
           <div className="section-heading">
             <div>
-              <h3>Firmas de diesel</h3>
-              <p>Aqui puedes firmar cargas pendientes y consultar tu historial con filtros.</p>
+              <h2>Firmas de diesel</h2>
+              <p>Aquí puedes firmar cargas pendientes y consultar tu historial con filtros.</p>
             </div>
             <div className="rating-average-chip">
               Pendientes: <strong>{pendingGasolineRecords.length}</strong>
             </div>
           </div>
 
+          <FilterPanel
+            className="profile-filter-panel"
+            activeCount={[signatureSearch.trim(), signatureStatus !== 'todos', signatureDateFrom, signatureDateTo].filter(Boolean).length}
+          >
           <div className="ratings-filter-grid ratings-filter-grid-compact">
             <div className="ratings-search-field">
               <label htmlFor="profile-gasoline-search">Buscar</label>
@@ -533,6 +609,7 @@ export default function Profile() {
               <input type="date" value={signatureDateTo} onChange={(event) => setSignatureDateTo(event.target.value)} />
             </label>
           </div>
+          </FilterPanel>
 
           <div className="ratings-list">
             {gasolineSignatureRecords.length === 0 ? (
@@ -553,7 +630,7 @@ export default function Profile() {
                   <article key={`gasoline-signature-${record.id}`} className="rating-record-card">
                     <div className="rating-record-top">
                       <div>
-                        <h4>{record.factura || record.titulo || 'Carga de diesel'}</h4>
+                        <h3>{record.factura || record.titulo || 'Carga de diesel'}</h3>
                         <p>{record.placa_snapshot || record.vehiculo_placa || '-'} · {formatDate(record.fecha_carga)}</p>
                       </div>
                       <div className="rating-score-pill">{formatSignatureStatus(record.firma_estatus)}</div>
@@ -561,7 +638,7 @@ export default function Profile() {
 
                     <div className="rating-record-grid">
                       <div>
-                        <span className="record-label">Vehiculo</span>
+                        <span className="record-label">Vehículo</span>
                         <strong>{record.numero_economico_snapshot || record.vehiculo_numero_economico || '-'}</strong>
                       </div>
                       <div>
@@ -602,13 +679,20 @@ export default function Profile() {
                     {signatureRecordFiles.length > 0 ? (
                       <div className="rating-file-chips">
                         {signatureRecordFiles.map((fileInfo, index) => (
-                          <img
-                            key={`preview-${fileInfo.id || index}`}
-                            src={buildAuthorizedDownloadUrl(fileInfo.download_url, true)}
-                            alt={fileInfo.nombre_original || `Firma ${index + 1}`}
-                            className="profile-driver-image"
-                          />
+                          signatureImageUrls[fileInfo.download_url] ? (
+                            <img
+                              key={`preview-${fileInfo.id || index}`}
+                              src={signatureImageUrls[fileInfo.download_url]}
+                              alt={fileInfo.nombre_original || `Firma ${index + 1}`}
+                              className="profile-driver-image"
+                              loading="lazy"
+                              onError={() => handleSignatureImageError(fileInfo.download_url)}
+                            />
+                          ) : null
                         ))}
+                        {downloadTokenFailed && signatureRecordFiles.some((fileInfo) => !signatureImageUrls[fileInfo.download_url]) ? (
+                          <p className="profile-error" role="alert">No se pudieron cargar las firmas. Recarga la página.</p>
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -620,13 +704,21 @@ export default function Profile() {
                           </button>
                         ) : (
                           <>
-                            <input type="file" accept="image/*" multiple onChange={handleSignatureFileChange} />
-                            <textarea
-                              rows={3}
-                              value={signatureNotes}
-                              onChange={(event) => setSignatureNotes(event.target.value)}
-                              placeholder="Observaciones de la firma"
-                            />
+                            <label className="profile-signature-field" htmlFor={`signature-files-${record.id}`}>
+                              Foto de la firma
+                              <input id={`signature-files-${record.id}`} type="file" accept="image/*" multiple onChange={handleSignatureFileChange} />
+                              <small className="vx-field-hint">Puedes tomar la foto con la cámara. Máximo 25 MB por archivo.</small>
+                            </label>
+                            <label className="profile-signature-field" htmlFor={`signature-notes-${record.id}`}>
+                              Observaciones (opcional)
+                              <textarea
+                                id={`signature-notes-${record.id}`}
+                                rows={3}
+                                value={signatureNotes}
+                                onChange={(event) => setSignatureNotes(event.target.value)}
+                                placeholder="Observaciones de la firma"
+                              />
+                            </label>
                             <div className="rating-file-chips">
                               <button
                                 type="button"
@@ -634,11 +726,11 @@ export default function Profile() {
                                 disabled={submittingSignature}
                                 onClick={() => handleSubmitSignature(record.id)}
                               >
-                                {submittingSignature ? 'Enviando...' : 'Registrar firma'}
+                                {submittingSignature ? 'Enviando…' : 'Registrar firma'}
                               </button>
                               <button
                                 type="button"
-                                className="btn btn-secondary"
+                                className="btn btn-outline"
                                 onClick={() => {
                                   setSigningRecordId('');
                                   setSignatureFiles([]);
@@ -662,14 +754,18 @@ export default function Profile() {
         <section className="profile-card profile-ratings-card">
           <div className="section-heading">
             <div>
-              <h3>Historial de ratings</h3>
-              <p>Solo consulta. Aqui puedes revisar tus evaluaciones semanales.</p>
+              <h2>Historial de ratings</h2>
+              <p>Solo consulta. Aquí puedes revisar tus evaluaciones semanales.</p>
             </div>
             <div className="rating-average-chip">
-              Promedio filtrado: <strong>{averageRating}</strong> / 10
+              Promedio filtrado: <strong className="vx-num">{averageRating}</strong> / 10
             </div>
           </div>
 
+          <FilterPanel
+            className="profile-filter-panel"
+            activeCount={[searchTerm.trim(), selectedScore !== 'todos', selectedYear !== 'todos', weekFrom !== 'todos', weekTo !== 'todos'].filter(Boolean).length}
+          >
           <div className="ratings-filter-grid">
             <div className="ratings-search-field">
               <label htmlFor="profile-rating-search">Buscar</label>
@@ -678,12 +774,12 @@ export default function Profile() {
                 type="search"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Semana, descripcion o anio"
+                placeholder="Semana, descripción o año"
               />
             </div>
 
             <label>
-              Calificacion
+              Calificación
               <select value={selectedScore} onChange={(event) => setSelectedScore(event.target.value)}>
                 <option value="todos">Todos</option>
                 {availableScores.map((score) => (
@@ -693,7 +789,7 @@ export default function Profile() {
             </label>
 
             <label>
-              Anio
+              Año
               <select
                 value={selectedYear}
                 onChange={(event) => {
@@ -738,11 +834,12 @@ export default function Profile() {
               </select>
             </label>
           </div>
+          </FilterPanel>
 
           <div className="ratings-list">
             {ratings.length === 0 ? (
               <div className="profile-empty-card">
-                <p>Aun no hay ratings semanales para este conductor.</p>
+                <p>Aún no hay ratings semanales para este conductor.</p>
               </div>
             ) : filteredRatings.length === 0 ? (
               <div className="profile-empty-card">
@@ -755,10 +852,10 @@ export default function Profile() {
                   <article key={record.id} className="rating-record-card">
                     <div className="rating-record-top">
                       <div>
-                        <h4>Semana {record.week_number || '-'} de {record.rating_year || '-'}</h4>
+                        <h3>Semana {record.week_number || '-'} de {record.rating_year || '-'}</h3>
                         <p>{formatWeekRangeLabel(record.semana_inicio, record.semana_fin)}</p>
                       </div>
-                      <div className="rating-score-pill">{record.calificacion} / 10</div>
+                      <div className="rating-score-pill vx-num">{record.calificacion} / 10</div>
                     </div>
 
                     <div className="rating-record-grid">
@@ -768,7 +865,7 @@ export default function Profile() {
                       </div>
                       <div>
                         <span className="record-label">Promedio visual</span>
-                        <strong>{buildDriverStars(record.calificacion)}</strong>
+                        <strong><DriverStars rating={record.calificacion} /></strong>
                       </div>
                       <div>
                         <span className="record-label">Adjuntos</span>
@@ -777,8 +874,8 @@ export default function Profile() {
                     </div>
 
                     <div className="rating-record-description">
-                      <span className="record-label">Descripcion</span>
-                      <p>{record.descripcion || 'Sin descripcion'}</p>
+                      <span className="record-label">Descripción</span>
+                      <p>{record.descripcion || 'Sin descripción'}</p>
                     </div>
 
                     <div className="rating-files-row">

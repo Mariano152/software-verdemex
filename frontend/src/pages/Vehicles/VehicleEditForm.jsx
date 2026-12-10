@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import NotificationModal from '../../components/Notifications/NotificationModal';
 import './VehicleCreate.css';
 
 export default function VehicleEditForm() {
-  const navigate = useNavigate();
   const { id } = useParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -40,7 +39,7 @@ export default function VehicleEditForm() {
         });
 
         if (!response.ok) {
-          throw new Error('Error al obtener vehiculo');
+          throw new Error('Error al obtener vehículo');
         }
 
         const data = await response.json();
@@ -117,7 +116,7 @@ export default function VehicleEditForm() {
   if (loading) {
     return (
       <div className='vehicle-create-container'>
-        <p style={{ textAlign: 'center', padding: '3rem' }}>Cargando vehiculo...</p>
+        <p role='status' style={{ textAlign: 'center', padding: '3rem' }}>Cargando vehículo...</p>
       </div>
     );
   }
@@ -126,7 +125,7 @@ export default function VehicleEditForm() {
     return (
       <div className='vehicle-create-container'>
         <p style={{ color: '#e74c3c', textAlign: 'center', padding: '2rem' }}>
-          {error || 'Vehiculo no encontrado'}
+          {error || 'Vehículo no encontrado'}
         </p>
         <div style={{ textAlign: 'center' }}>
           <Link to='/vehicles' className='btn btn-secondary'>
@@ -140,8 +139,8 @@ export default function VehicleEditForm() {
   return (
     <div className='vehicle-create-container'>
       <div className='vehicle-create-header'>
-        <h1 style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>Editar Vehiculo - <span style={{ color: '#22c55e' }}>{vehicle.placa}</span></h1>
-        <p style={{ color: '#6b7280', margin: 0 }}>Gestiona toda la informacion de tu vehiculo</p>
+        <h1 style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>Editar Vehículo - <span style={{ color: '#22c55e' }}>{vehicle.placa}</span></h1>
+        <p style={{ color: '#6b7280', margin: 0 }}>Gestiona toda la información de tu vehículo</p>
       </div>
 
       {submitMessage && (
@@ -157,7 +156,7 @@ export default function VehicleEditForm() {
         <div className='card' style={{ marginBottom: '3rem' }}>
           <div style={{ padding: '2.5rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.8rem' }}>Informacion del Vehiculo</h2>
+              <h2 style={{ margin: 0, fontSize: '1.8rem' }}>Información del Vehículo</h2>
               {!isEditing && (
                 <button
                   className='btn btn-primary'
@@ -180,7 +179,7 @@ export default function VehicleEditForm() {
                   <p style={{ margin: '0.75rem 0 0 0', fontSize: '1.2rem', fontWeight: '600', color: '#22c55e' }} className='plate'>{formData.placa}</p>
                 </div>
                 <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '6px' }}>
-                  <strong style={{ color: '#666', fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Numero de Serie</strong>
+                  <strong style={{ color: '#666', fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Número de Serie</strong>
                   <p style={{ margin: '0.75rem 0 0 0', fontSize: '1.2rem', fontWeight: '600', color: '#222' }}>{formData.numero_serie}</p>
                 </div>
                 <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '6px' }}>
@@ -216,8 +215,10 @@ export default function VehicleEditForm() {
               <>
                 <div className='form-grid'>
                   <div className='form-group'>
-                    <label>Nombre del Propietario *</label>
+                    <label htmlFor='vehicle-edit-propietario-nombre'>Nombre del Propietario *</label>
                     <input
+                      id='vehicle-edit-propietario-nombre'
+                      aria-required='true'
                       type='text'
                       name='propietario_nombre'
                       value={formData.propietario_nombre}
@@ -225,8 +226,10 @@ export default function VehicleEditForm() {
                     />
                   </div>
                   <div className='form-group'>
-                    <label>Placa *</label>
+                    <label htmlFor='vehicle-edit-placa'>Placa *</label>
                     <input
+                      id='vehicle-edit-placa'
+                      aria-required='true'
                       type='text'
                       name='placa'
                       value={formData.placa}
@@ -234,8 +237,10 @@ export default function VehicleEditForm() {
                     />
                   </div>
                   <div className='form-group'>
-                    <label>Numero de Serie *</label>
+                    <label htmlFor='vehicle-edit-numero-serie'>Número de Serie *</label>
                     <input
+                      id='vehicle-edit-numero-serie'
+                      aria-required='true'
                       type='text'
                       name='numero_serie'
                       value={formData.numero_serie}
@@ -243,8 +248,10 @@ export default function VehicleEditForm() {
                     />
                   </div>
                   <div className='form-group'>
-                    <label>Marca *</label>
+                    <label htmlFor='vehicle-edit-marca'>Marca *</label>
                     <input
+                      id='vehicle-edit-marca'
+                      aria-required='true'
                       type='text'
                       name='marca'
                       value={formData.marca}
@@ -252,8 +259,10 @@ export default function VehicleEditForm() {
                     />
                   </div>
                   <div className='form-group'>
-                    <label>Modelo (Ano) *</label>
+                    <label htmlFor='vehicle-edit-modelo'>Modelo (año) *</label>
                     <input
+                      id='vehicle-edit-modelo'
+                      aria-required='true'
                       type='number'
                       name='modelo'
                       value={formData.modelo}
@@ -263,8 +272,9 @@ export default function VehicleEditForm() {
                     />
                   </div>
                   <div className='form-group'>
-                    <label>Color</label>
+                    <label htmlFor='vehicle-edit-color'>Color</label>
                     <input
+                      id='vehicle-edit-color'
                       type='text'
                       name='color'
                       value={formData.color}
@@ -272,16 +282,17 @@ export default function VehicleEditForm() {
                     />
                   </div>
                   <div className='form-group'>
-                    <label>Capacidad (kg)</label>
+                    <label htmlFor='vehicle-edit-capacidad-kg'>Capacidad (kg)</label>
                     <input
+                      id='vehicle-edit-capacidad-kg'
                       type='number'
                       name='capacidad_kg'
                       value={formData.capacidad_kg}
                       onChange={handleInputChange}
                     />
                   </div>
-                  <div className='form-group'>
-                    <label>Estado *</label>
+                  <div className='form-group' role='radiogroup' aria-labelledby='vehicle-edit-estado-label' aria-required='true'>
+                    <span id='vehicle-edit-estado-label' className='form-label'>Estado *</span>
                     <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
                       {[
                         { value: 'activo', label: 'Activo' },
@@ -304,8 +315,9 @@ export default function VehicleEditForm() {
                 </div>
 
                 <div className='form-group full-width'>
-                  <label>Descripcion</label>
+                  <label htmlFor='vehicle-edit-descripcion'>Descripción</label>
                   <textarea
+                    id='vehicle-edit-descripcion'
                     name='descripcion'
                     value={formData.descripcion}
                     onChange={handleInputChange}
@@ -433,7 +445,7 @@ export default function VehicleEditForm() {
                 }}
               >
                 <div style={{ fontSize: '3.5rem', marginBottom: '1.5rem' }}>📸</div>
-                <div style={{ fontWeight: '700', color: '#1f2937', fontSize: '1.1rem' }}>Fotografias</div>
+                <div style={{ fontWeight: '700', color: '#1f2937', fontSize: '1.1rem' }}>Fotografías</div>
                 <div style={{ fontSize: '0.85rem', color: '#6b7280', marginTop: '0.5rem' }}>Gestionar fotos</div>
               </button>
             </div>

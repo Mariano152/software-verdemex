@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LuCamera, LuFileText, LuFuel, LuInfo, LuLayoutGrid, LuSlidersHorizontal, LuWrench } from 'react-icons/lu';
 import ExpedienteSection from './Sections/ExpedienteSection';
 import { getVehicleIdentifier, getVehicleSecondaryLabel } from '../../utils/vehicleLabels';
 import './VehicleDetailView.css';
@@ -65,17 +66,17 @@ export default function VehicleDetailView({
     {
       key: 'documents',
       cardClass: 'documents',
-      icon: '📄',
+      icon: LuFileText,
       eyebrow: 'Control documental',
       title: 'Documentos',
-      description: 'Permisos, licencias y documentos del vehiculo',
+      description: 'Permisos, licencias y documentos del vehículo',
       stats: `${vehicle.documents?.length || 0} documentos registrados`
     },
     {
       key: 'maintenance',
       cardClass: 'maintenance',
-      icon: '🛠',
-      eyebrow: 'Revision operativa',
+      icon: LuWrench,
+      eyebrow: 'Revisión operativa',
       title: 'Mantenimiento',
       description: 'Elementos de seguridad, checklist y servicios realizados',
       stats: `${vehicle.safetyElements?.length || 0}/11 elementos completados`
@@ -83,7 +84,7 @@ export default function VehicleDetailView({
     {
       key: 'gasoline',
       cardClass: 'gasoline',
-      icon: '⛽',
+      icon: LuFuel,
       eyebrow: 'Consumo y cargas',
       title: 'Diesel',
       description: 'Historial de cargas, litros comprados y gasto mensual',
@@ -92,19 +93,19 @@ export default function VehicleDetailView({
     {
       key: 'parameters',
       cardClass: 'parameters',
-      icon: '⚙',
+      icon: LuSlidersHorizontal,
       eyebrow: 'Ajustes de unidad',
-      title: 'Parametros',
-      description: 'Limites de tanque, rendimiento esperado y alertas preventivas de cambio de aceite',
-      stats: `${configuredParametersCount}/8 parametros configurados`
+      title: 'Parámetros',
+      description: 'Límites de tanque, rendimiento esperado y alertas preventivas de cambio de aceite',
+      stats: `${configuredParametersCount}/8 parámetros configurados`
     },
     {
       key: 'photos',
       cardClass: 'photos',
-      icon: '📷',
+      icon: LuCamera,
       eyebrow: 'Memoria visual',
-      title: 'Fotografias',
-      description: 'Registro fotografico del vehiculo',
+      title: 'Fotografías',
+      description: 'Registro fotográfico del vehículo',
       stats: `${vehicle.photos?.length || 0}/13 fotos capturadas`
     }
   ];
@@ -124,13 +125,13 @@ export default function VehicleDetailView({
         <div className="detail-left-column">
           <div className="info-section">
             <h2 className="info-title">
-              <span className="icon">i</span>
-              Informacion Basica del Vehiculo
+              <span className="icon" aria-hidden="true"><LuInfo /></span>
+              Información Básica del Vehículo
             </h2>
 
             <div className="vehicle-summary-strip">
               <div className="summary-card">
-                <span className="summary-label">Numero Economico</span>
+                <span className="summary-label">Número Económico</span>
                 <strong className="summary-value">{getVehicleIdentifier(vehicle)}</strong>
               </div>
               <div className="summary-card">
@@ -146,16 +147,16 @@ export default function VehicleDetailView({
               <div className="summary-card">
                 <span className="summary-label">Capacidad</span>
                 <strong className="summary-value">
-                  {vehicle.capacidad_kg ? `${vehicle.capacidad_kg.toLocaleString()} kg` : '-'}
+                  {vehicle.capacidad_kg ? `${Number(vehicle.capacidad_kg).toLocaleString('es-MX')} kg` : '-'}
                 </strong>
               </div>
             </div>
 
-            <div className="table-wrapper">
+            <div className="table-wrapper table-scroll" tabIndex={0} role="region" aria-label="Tabla de información del vehículo">
               <table className="info-table">
                 <tbody>
                   <tr>
-                    <td className="label">Numero Economico</td>
+                    <td className="label">Número Económico</td>
                     <td className="value">{vehicle.numero_economico || '-'}</td>
                   </tr>
                   <tr>
@@ -173,7 +174,7 @@ export default function VehicleDetailView({
                     </td>
                   </tr>
                   <tr>
-                    <td className="label">Numero de Serie</td>
+                    <td className="label">Número de Serie</td>
                     <td className="value">
                       <span className="detail-value-text">{vehicle.numero_serie || '-'}</span>
                     </td>
@@ -183,7 +184,7 @@ export default function VehicleDetailView({
                     <td className="value">{vehicle.marca || '-'}</td>
                   </tr>
                   <tr>
-                    <td className="label">Modelo (Ano)</td>
+                    <td className="label">Modelo (Año)</td>
                     <td className="value">{vehicle.modelo || '-'}</td>
                   </tr>
                   <tr>
@@ -195,7 +196,7 @@ export default function VehicleDetailView({
                   <tr>
                     <td className="label">Capacidad</td>
                     <td className="value">
-                      {vehicle.capacidad_kg ? `${vehicle.capacidad_kg.toLocaleString()} kg` : '-'}
+                      {vehicle.capacidad_kg ? `${Number(vehicle.capacidad_kg).toLocaleString('es-MX')} kg` : '-'}
                     </td>
                   </tr>
                   <tr>
@@ -208,7 +209,7 @@ export default function VehicleDetailView({
                   </tr>
                   {vehicle.descripcion && (
                     <tr>
-                      <td className="label">Descripcion</td>
+                      <td className="label">Descripción</td>
                       <td className="value description">{vehicle.descripcion}</td>
                     </tr>
                   )}
@@ -227,8 +228,8 @@ export default function VehicleDetailView({
 
       <div className="modules-section">
         <h2 className="modules-title">
-          <span className="icon">+</span>
-          Modulos de Informacion
+          <span className="icon" aria-hidden="true"><LuLayoutGrid /></span>
+          Módulos de Información
         </h2>
 
         <div className="modules-grid">
@@ -236,12 +237,11 @@ export default function VehicleDetailView({
             <div
               key={module.key}
               className={`module-card ${module.cardClass}`}
-              onClick={() => handleModuleClick(module.key)}
               data-active={activeSection === module.key}
             >
               <div className="module-topbar">
                 <div className="module-art" aria-hidden="true">
-                  <span className="module-art-icon">{module.icon}</span>
+                  <span className="module-art-icon"><module.icon /></span>
                 </div>
                 <div className="module-copy">
                   <span className="module-eyebrow">{module.eyebrow}</span>
@@ -257,8 +257,14 @@ export default function VehicleDetailView({
               <div className="module-stats">
                 {module.stats}
               </div>
-              <button className="module-button">
-                Ver detalles
+              {/* Botón "estirado": su ::after cubre la tarjeta, así toda la tarjeta sigue siendo clicable. */}
+              <button
+                type="button"
+                className="module-button module-card-action"
+                onClick={() => handleModuleClick(module.key)}
+                aria-current={activeSection === module.key ? 'true' : undefined}
+              >
+                Ver detalles<span className="sr-only"> de {module.title}</span>
               </button>
             </div>
           ))}

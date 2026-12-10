@@ -29,9 +29,16 @@
 
 .gasoline-filter-row {
   display: grid;
-  grid-template-columns: minmax(240px, 2fr) repeat(auto-fit, minmax(180px, 1fr));
+  /* Móvil: una columna; la búsqueda ancha + filtros caben desde 640px. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin-bottom: 1.5rem;
+}
+
+@media (min-width: 640px) {
+  .gasoline-filter-row {
+    grid-template-columns: minmax(240px, 2fr) repeat(auto-fit, minmax(180px, 1fr));
+  }
 }
 
 .gasoline-filter-row label {

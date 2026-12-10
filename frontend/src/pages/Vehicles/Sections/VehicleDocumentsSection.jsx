@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import { LuCircleCheck, LuCircleMinus, LuCircleX, LuClock, LuFileText, LuSearchX, LuCalendarX } from 'react-icons/lu';
 import NotificationModal from '../../../components/Notifications/NotificationModal';
+import { PageState } from '../../../components/PageState/PageState';
 import DocumentModal from './DocumentModal';
 import {
   DOCUMENT_STATUS_TIMEZONE,
   getDayKeyInTimeZone,
-  getDocumentDerivedStatusLabel,
+  getDocumentDaysRemainingLabel,
   getDocumentTimingInput,
   getMillisecondsUntilNextTimeZoneDay
 } from './documentExpiryUtils';
@@ -12,14 +14,23 @@ import './VehicleDocumentsSection.css';
 
 const normalizeText = (value) => String(value || '').trim().toLowerCase();
 
+// Icono por estatus de vigencia: el estado se lee por icono + texto, no solo por color.
+const STATUS_ICONS = {
+  vigente: LuCircleCheck,
+  por_vencer: LuClock,
+  vencido: LuCircleX,
+  no_aplica: LuCircleMinus,
+  neutral: LuCalendarX
+};
+
 const DOCUMENT_TYPES = [
-  { id: 1, nombre: 'Titulo de Propiedad' },
-  { id: 2, nombre: 'Registro de Circulacion' },
+  { id: 1, nombre: 'Título de Propiedad' },
+  { id: 2, nombre: 'Registro de Circulación' },
   { id: 3, nombre: 'Seguro de Responsabilidad Civil' },
-  { id: 4, nombre: 'Inspeccion Tecnica' },
-  { id: 5, nombre: 'Permiso de Circulacion' },
-  { id: 6, nombre: 'Placas de Identificacion' },
-  { id: 7, nombre: 'Verificacion Vehicular' },
+  { id: 4, nombre: 'Inspección Técnica' },
+  { id: 5, nombre: 'Permiso de Circulación' },
+  { id: 6, nombre: 'Placas de Identificación' },
+  { id: 7, nombre: 'Verificación Vehicular' },
   { id: 8, nombre: 'Otros Documentos' }
 ];
 
@@ -108,7 +119,7 @@ export default function VehicleDocumentsSection({
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Documento guardado correctamente'
     });
   };
@@ -121,7 +132,7 @@ export default function VehicleDocumentsSection({
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Documento eliminado correctamente'
     });
   };
@@ -177,7 +188,7 @@ export default function VehicleDocumentsSection({
       link.click();
       window.document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-    } catch (error) {
+    } catch {
       setNotification({
         type: 'error',
         title: 'Error',
@@ -210,6 +221,8 @@ export default function VehicleDocumentsSection({
         .map((doc) => normalizeText(getDocumentTimingInput(doc.vigencia, doc.estatus, DOCUMENT_STATUS_TIMEZONE).label))
         .filter(Boolean)
     ))
+  // statusDayKey fuerza el recálculo al cambiar el día (las etiquetas dependen de la fecha actual).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [editedDocuments, statusDayKey]);
 
   const filteredDocuments = useMemo(() => {
@@ -242,16 +255,18 @@ export default function VehicleDocumentsSection({
 
       return matchesTipo && matchesAmbito && matchesEstatus && matchesSearch;
     });
+  // statusDayKey fuerza el recálculo al cambiar el día (las etiquetas dependen de la fecha actual).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentTypeMap, editedDocuments, searchTerm, selectedTipo, selectedAmbito, selectedEstatus, statusDayKey]);
 
   return (
     <div className='documents-section'>
       <div className='section-header'>
         <div className='header-content'>
-          <button className='btn-back' onClick={onBack}>Volver</button>
-          <h2>Documentos del Vehiculo</h2>
+          <button type='button' className='btn-back' onClick={onBack}>Volver</button>
+          <h2>Documentos del Vehículo</h2>
         </div>
-        <button className='btn-add-document-header' onClick={handleOpenNewDocumentModal}>
+        <button type='button' className='btn-add-document-header' onClick={handleOpenNewDocumentModal}>
           Agregar Documento
         </button>
       </div>
@@ -261,7 +276,7 @@ export default function VehicleDocumentsSection({
           <div className='documents-history-header'>
             <div>
               <h3>Historial de documentos</h3>
-              <p>Consulta permisos, vigencias, dependencias y archivos adjuntos del vehiculo.</p>
+              <p>Consulta permisos, vigencias, dependencias y archivos adjuntos del vehículo.</p>
             </div>
             <button type='button' className='documents-add-btn' onClick={handleOpenNewDocumentModal}>
               Agregar documento
@@ -291,7 +306,7 @@ export default function VehicleDocumentsSection({
             </label>
 
             <label>
-              Ambito
+              Ámbito
               <select value={selectedAmbito} onChange={(event) => setSelectedAmbito(event.target.value)}>
                 <option value='todos'>Todos</option>
                 {availableAmbitos.map((ambito) => (
@@ -316,6 +331,8 @@ export default function VehicleDocumentsSection({
               {filteredDocuments.map((doc) => {
                 const files = extractDocumentFiles(doc);
                 const timing = getDocumentTimingInput(doc.vigencia, doc.estatus, DOCUMENT_STATUS_TIMEZONE);
+                const StatusIcon = STATUS_ICONS[timing.status] || STATUS_ICONS.neutral;
+                const daysLabel = timing.status === 'no_aplica' ? '' : getDocumentDaysRemainingLabel(doc.vigencia, DOCUMENT_STATUS_TIMEZONE);
 
                 return (
                   <div key={doc.id} className={`document-record-card tone-${timing.tone}`}>
@@ -344,7 +361,7 @@ export default function VehicleDocumentsSection({
 
                     <div className='document-record-grid'>
                       <div>
-                        <span className='record-label'>Ambito</span>
+                        <span className='record-label'>Ámbito</span>
                         <strong>
                           <span className='badge-ambito'>{String(doc.ambito || '-').replace('_', ' ')}</span>
                         </strong>
@@ -352,11 +369,12 @@ export default function VehicleDocumentsSection({
                       <div>
                         <span className='record-label'>Vigencia</span>
                         <strong>{timing.status === 'no_aplica' ? 'No aplica' : formatDateForDisplay(doc.vigencia)}</strong>
+                        {daysLabel ? <small className='document-days-left'>{daysLabel}</small> : null}
                       </div>
                       <div>
                         <span className='record-label'>Estatus</span>
                         <strong>
-                          <span className={`badge-estatus ${timing.status || 'neutral'}`}>{timing.label}</span>
+                          <span className={`badge-estatus ${timing.status || 'neutral'}`}><StatusIcon aria-hidden='true' />{timing.label}</span>
                         </strong>
                       </div>
                       <div>
@@ -407,15 +425,31 @@ export default function VehicleDocumentsSection({
               })}
             </div>
           ) : (
-            <div className='empty-state'>
-              <p>No hay documentos registrados</p>
-            </div>
+            <PageState
+              icon={LuFileText}
+              boxed
+              title='No hay documentos registrados'
+              text='Agrega permisos, pólizas y verificaciones para dar seguimiento a sus vigencias.'
+              action={<button type='button' className='btn btn-primary' onClick={handleOpenNewDocumentModal}>Agregar documento</button>}
+            />
           )}
 
           {editedDocuments.length > 0 && filteredDocuments.length === 0 && (
-            <div className='empty-state empty-state-compact'>
-              <p>No se encontraron documentos con los filtros actuales</p>
-            </div>
+            <PageState
+              icon={LuSearchX}
+              boxed
+              title='Sin resultados'
+              text='No se encontraron documentos con los filtros actuales.'
+              action={(
+                <button
+                  type='button'
+                  className='btn btn-outline'
+                  onClick={() => { setSearchTerm(''); setSelectedTipo('todos'); setSelectedAmbito('todos'); setSelectedEstatus('todos'); }}
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            />
           )}
         </div>
       </div>

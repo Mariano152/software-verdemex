@@ -1,132 +1,383 @@
 import { forecastModel } from '../models/forecastModel.js';
 import { odooService } from '../services/odooService.js';
-import { isSuperuser } from '../config/permissions.js';
+import {
+  MAX_PAST_WEEKS, buildSellerBlock, buildTeamTotals, canCaptureClient, computeUnassignedPool, forecastEditState, isPastMonth,
+  SESSION_CHANGED, dashboardScope, dashboardWeekError, forecastManagerNames, sessionMismatch, invoiceRangesFor, listUnassignedClients, mergeSellerClientLinks, mexicoDate, mondayOf, monthBounds, normalizeEntries, periodWindowError,
+  pickActiveUnlock, unlockExpiresAt, weekBounds, weekStartsInMonth, weekWindowError, whatIfEditState, whatIfSpan
+} from '../utils/forecastRules.js';
 
 const integer = (value) => Number.parseInt(value, 10);
-const validPeriod = (year, month) => year >= 2020 && year <= 2100 && month >= 1 && month <= 12;
-const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const mexicoDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
-const mondayOf = (dateString) => {
-  const date = new Date(`${dateString}T12:00:00Z`);
-  const day = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() - day + 1);
-  return date.toISOString().slice(0, 10);
+const pad = (value) => String(value).padStart(2, '0');
+const fullName = (row) => `${row?.first_name || ''} ${row?.last_name || ''}`.trim();
+const addDays = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+/** Primer lunes que todavía se puede consultar o reabrir (ventana de semanas). */
+const minWeekFor = (today) => addDays(mondayOf(today), -7 * MAX_PAST_WEEKS);
+// Limita la lista enviada (el total se conserva) para no inflar la respuesta.
+const capList = (summary, max) => ({ ...summary, clients: summary.clients.slice(0, max), truncated: summary.clients.length > max });
+const ODOO_LINKS_ERROR = 'No pudimos verificar tus clientes en Odoo. Intenta de nuevo en unos minutos.';
+
+/**
+ * Bitácora (middleware/auditLogger.js): resumen con el actor (lo agrega el logger), el vendedor afectado
+ * y el periodo/semana. No incluye cantidades.
+ */
+const audit = (res, { title, entityId = null, details }) => {
+  res.locals.audit = { title, entityId, details };
 };
-const monthBounds = (year, month) => ({
-  from: `${year}-${String(month).padStart(2, '0')}-01`,
-  to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
+
+// Vínculos vendedor-cliente ya unidos, reutilizados mientras Odoo devuelva la misma copia en caché.
+let mergedLinks = { key: null, map: null, pool: new Map() };
+const loadLinks = async () => {
+  const value = await odooService.getSellerClientLinks();
+  if (mergedLinks.key !== value.fetchedAt) {
+    mergedLinks = {
+      key: value.fetchedAt,
+      map: mergeSellerClientLinks(value.assigned, value.invoiced),
+      pool: computeUnassignedPool({ customers: value.customers, assigned: value.assigned, invoiced: value.invoiced })
+    };
+  }
+  return { map: mergedLinks.map, pool: mergedLinks.pool, stale: Boolean(value.stale), fetchedAt: value.fetchedAt };
+};
+const safe = async (promise) => {
+  try { return await promise; } catch (error) {
+    console.error('Forecast: Odoo no disponible:', error.message);
+    return null;
+  }
+};
+
+const formatUnlock = (row) => row && ({
+  id: Number(row.id),
+  type: row.type,
+  sellerUserId: Number(row.seller_user_id),
+  sellerName: fullName(row) || null,
+  periodId: row.period_id ? Number(row.period_id) : undefined,
+  weekStart: row.week_start || undefined,
+  grantedAt: row.granted_at,
+  grantedByName: fullName({ first_name: row.granted_by_first_name, last_name: row.granted_by_last_name }) || null,
+  expiresAt: row.expires_at || null
 });
-const sellerScope = (req, requested) => req.authUser.role === 'vendedor' ? req.authUser.id : (integer(requested) || null);
-const asAmount = (value) => Number(value);
-const validateAssignedCustomer = async (sellerUserId, partnerId) => {
-  const [catalog, sellers] = await Promise.all([odooService.getForecastCatalog(), forecastModel.listSellers()]);
-  const seller = sellers.find((row) => Number(row.id) === Number(sellerUserId));
-  const customer = catalog.customers.find((row) => Number(row.id) === Number(partnerId));
-  return Boolean(seller?.odoo_user_id && customer && Number(customer.salespersonId) === Number(seller.odoo_user_id));
+
+const readPeriod = (source, today) => ({
+  year: integer(source.year) || integer(today.slice(0, 4)),
+  month: integer(source.month) || integer(today.slice(5, 7))
+});
+
+/** Prepara y valida una captura propia (forecast o what-if). Devuelve { error, status } o { entries }. */
+const prepareOwnEntries = (req) => {
+  const user = req.authUser;
+  if (sessionMismatch(user, req.body.expectedUserId)) return { status: 409, error: SESSION_CHANGED };
+  if (!req.forecastAccess.isSeller) {
+    return { status: 403, error: 'Tu cuenta no está vinculada con un vendedor de Odoo, así que no tiene clientes para capturar.' };
+  }
+  if (req.body.sellerUserId !== undefined && req.body.sellerUserId !== null && req.body.sellerUserId !== ''
+    && integer(req.body.sellerUserId) !== Number(user.id)) {
+    return { status: 403, error: 'Solo puedes capturar las cantidades de tus propios clientes.' };
+  }
+  const { entries, error } = normalizeEntries(req.body);
+  if (error) return { status: 400, error };
+  return { entries };
+};
+
+/**
+ * Verifica que todos los clientes estén vinculados con el vendedor (o sin asignación, o ya capturados por él)
+ * y les pone el nombre de Odoo. Si Odoo no responde, solo se aceptan clientes que el vendedor ya tenía capturados.
+ */
+const attachLinkedNames = async (user, entries, existingRows = []) => {
+  const existing = new Map(existingRows.map((row) => [Number(row.odoo_partner_id), row.customer_name]));
+  let links;
+  try { links = await loadLinks(); } catch (error) {
+    console.error('Forecast: no se pudieron cargar vínculos de Odoo:', error.message);
+    if (entries.every((entry) => existing.has(entry.partnerId))) {
+      return { entries: entries.map((entry) => ({ ...entry, customerName: existing.get(entry.partnerId) })) };
+    }
+    return { status: 503, error: ODOO_LINKS_ERROR };
+  }
+  const clients = links.map.get(Number(user.odoo_user_id)) || new Map();
+  const unknown = entries.filter((entry) => !canCaptureClient({
+    links: links.map, pool: links.pool, odooUserId: user.odoo_user_id, partnerId: entry.partnerId, ownPartnerIds: existing.keys()
+  }));
+  if (unknown.length) {
+    return { status: 403, error: 'Uno o más clientes no están vinculados contigo en Odoo. Actualiza la página e inténtalo de nuevo.' };
+  }
+  const nameOf = (id) => clients.get(id)?.name || links.pool.get(id)?.name || existing.get(id) || `Cliente ${id}`;
+  return { entries: entries.map((entry) => ({ ...entry, customerName: nameOf(entry.partnerId) })) };
 };
 
 export const forecastController = {
+  // Compatibilidad: catálogo de clientes visibles y vendedores.
   async catalog(req, res, next) {
     try {
-      const [catalog, sellers] = await Promise.all([odooService.getForecastCatalog(), forecastModel.listSellers()]);
-      const accountByOdooId = new Map(sellers.map((seller) => [seller.odoo_user_id, seller]));
+      const access = req.forecastAccess;
+      const sellers = await forecastModel.listSellers();
+      let customers = [];
+      try {
+        const links = await loadLinks();
+        const ids = access.canViewTeam ? sellers.map((s) => Number(s.odoo_user_id)) : [Number(req.authUser.odoo_user_id)];
+        const unique = new Map();
+        ids.forEach((odooId) => (links.map.get(odooId) || new Map()).forEach((client) => {
+          if (!unique.has(client.id)) unique.set(client.id, { id: client.id, name: client.name, salespersonIds: [] });
+          unique.get(client.id).salespersonIds.push(odooId);
+        }));
+        customers = [...unique.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      } catch (error) {
+        console.error('Forecast: catálogo sin Odoo:', error.message);
+      }
       res.json({
-        customers: req.authUser.role === 'vendedor'
-          ? catalog.customers.filter((customer) => customer.salespersonId === req.authUser.odoo_user_id)
-          : catalog.customers,
-        odooSellers: catalog.sellers.map((seller) => {
-          const account = accountByOdooId.get(seller.id);
-          return {
-            ...seller,
-            hasAccount: Boolean(account),
-            accountUserId: account?.id || null,
-            accountName: account ? `${account.first_name || ''} ${account.last_name || ''}`.trim() : null
-          };
-        }),
-        sellers: req.authUser.role === 'vendedor' ? sellers.filter((row) => row.id === req.authUser.id) : sellers
+        customers,
+        sellers: access.canViewTeam ? sellers : sellers.filter((row) => Number(row.id) === Number(req.authUser.id))
       });
     } catch (error) { next(error); }
   },
 
   async dashboard(req, res, next) {
     try {
-      const now = mexicoDate();
-      const year = integer(req.query.year) || integer(now.slice(0, 4));
-      const month = integer(req.query.month) || integer(now.slice(5, 7));
-      if (!validPeriod(year, month)) return res.status(400).json({ error: 'Periodo inválido' });
-      const sellerUserId = sellerScope(req, req.query.sellerUserId);
-      const period = await forecastModel.getOrCreatePeriod(year, month);
-      const { from, to } = monthBounds(year, month);
-      const [forecasts, commitments, invoices, sellers] = await Promise.all([
-        forecastModel.listForecasts(period.id, sellerUserId),
-        forecastModel.listWhatIf(from, to, sellerUserId),
-        odooService.getCustomerInvoices({ from, to, includeLines: false }),
-        forecastModel.listSellers()
+      const user = req.authUser;
+      const access = req.forecastAccess;
+      const today = mexicoDate();
+      const currentWeek = mondayOf(today);
+      const { year, month } = readPeriod(req.query, today);
+      const periodError = periodWindowError(year, month, today, 'read');
+      if (periodError) return res.status(400).json({ error: periodError });
+      const weekStart = req.query.week ? String(req.query.week) : currentWeek;
+      const weekError = dashboardWeekError(weekStart, year, month, today);
+      if (weekError) return res.status(400).json({ error: weekError });
+
+      const allSellers = await forecastModel.listSellers();
+      const scope = dashboardScope({ user, access, allSellers, requestedSellerId: req.query.sellerUserId });
+      if (scope.error) return res.status(scope.status).json({ error: scope.error });
+      const { team, self, readIds } = scope;
+      const unlockIds = access.canViewTeam ? null : readIds;
+
+      // Solo lectura: nunca crea el periodo.
+      const period = await forecastModel.findPeriod(year, month);
+      const ended = isPastMonth(year, month, today);
+      const calendar = monthBounds(year, month);
+      const monthWeeks = weekStartsInMonth(year, month);
+      const span = whatIfSpan(year, month);
+      const week = weekBounds(weekStart);
+      // Rangos separados y recortados a hoy: Odoo solo recibe los meses que tocan (máximo MAX_INVOICE_MONTHS).
+      const invoiceRanges = invoiceRangesFor({ year, month, weekStart, today });
+      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices] = await Promise.all([
+        forecastModel.listForecasts(period?.id, readIds),
+        forecastModel.listWhatIf(monthWeeks[0], monthWeeks[monthWeeks.length - 1], readIds),
+        forecastModel.listWhatIf(weekStart, weekStart, readIds),
+        forecastModel.listActiveForecastUnlocks(period?.id, unlockIds),
+        forecastModel.listActiveWhatIfUnlocks(unlockIds, minWeekFor(today)),
+        safe(loadLinks()),
+        safe(odooService.getInvoicesForRanges(invoiceRanges.list))
       ]);
-      const allowedOdooIds = new Set(sellers.filter((s) => !sellerUserId || s.id === sellerUserId).map((s) => s.odoo_user_id).filter(Boolean));
-      const actualRows = invoices.orders.filter((row) => !sellerUserId || allowedOdooIds.has(row.salesperson?.id));
-      const actualByPartner = {};
-      const actualBySellerPartner = {};
-      const localSellerByOdoo = new Map(sellers.map((seller) => [seller.odoo_user_id, seller.id]));
-      actualRows.forEach((row) => {
-        if (!row.customer?.id) return;
-        actualByPartner[row.customer.id] = (actualByPartner[row.customer.id] || 0) + row.untaxed;
-        const localSellerId = localSellerByOdoo.get(row.salesperson?.id);
-        if (localSellerId) {
-          const key = `${localSellerId}:${row.customer.id}`;
-          actualBySellerPartner[key] = (actualBySellerPartner[key] || 0) + row.untaxed;
+      const pool = links?.pool || new Map();
+      const orders = invoices?.orders || [];
+      const within = (range) => orders.filter((row) => row.invoiceDate >= range.from && row.invoiceDate <= range.to);
+      const common = {
+        links: links?.map || new Map(), pool, forecasts, whatIfMonth, whatIfWeek,
+        invoicesMonth: within(calendar), invoicesWeek: within(week), invoicesWhatIf: within(span), monthWeeks
+      };
+      const now = new Date();
+      const forSeller = (rows, sellerId) => rows.filter((row) => Number(row.seller_user_id) === Number(sellerId));
+
+      let mine = null;
+      if (self) {
+        const block = buildSellerBlock({ ...common, seller: self, includeClients: true });
+        mine = {
+          ...block,
+          forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
+          weekStatus: whatIfEditState({ weekStart, today, unlocks: forSeller(whatIfUnlocks, self.id), now }),
+          // Solo si algo está cerrado: a quién pedirle la reapertura (nombres, sin correos ni permisos).
+          managers: null
+        };
+        if (!mine.forecastStatus.editable || !mine.weekStatus.editable) {
+          mine.managers = forecastManagerNames(await forecastModel.listAdminAccounts()).slice(0, 5);
         }
+      }
+
+      let teamView = null;
+      if (access.canViewTeam) {
+        const single = scope.filtered;
+        const blocks = team.map((seller) => ({
+          ...buildSellerBlock({ ...common, seller, includeClients: single }),
+          activeUnlocks: {
+            forecast: formatUnlock(pickActiveUnlock(forSeller(forecastUnlocks, seller.id), now)),
+            weeks: forSeller(whatIfUnlocks, seller.id).map(formatUnlock)
+          }
+        }));
+        // Clientes sin asignación (abiertos a todos), con quién capturó cada uno y posibles duplicados.
+        const captures = await forecastModel.listPeriodCaptures(period?.id);
+        teamView = {
+          totals: buildTeamTotals(blocks), sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
+          unassignedClients: capList(listUnassignedClients(pool, captures), 300)
+        };
+      }
+
+      const headline = teamView?.totals || mine?.totals || { forecast: 0, realMonth: 0, whatIfWeek: 0, gapForecast: 0 };
+      res.json({
+        period: { year, month, id: period?.id || null, is_locked: Boolean(period?.is_locked), ended, locked_at: period?.locked_at || null },
+        today,
+        currentWeek,
+        week: { start: week.from, end: week.to, isCurrent: weekStart === currentWeek },
+        monthWeeks,
+        spans: { calendar, whatIf: span },
+        viewer: { userId: Number(user.id), isSeller: access.isSeller, canViewTeam: access.canViewTeam, canManage: access.canManage },
+        sellers: (access.canViewTeam ? allSellers : (self ? [self] : [])).map((s) => ({ id: Number(s.id), name: fullName(s), role: s.role })),
+        mine,
+        team: teamView,
+        unlocks: access.canManage ? [...forecastUnlocks, ...whatIfUnlocks].map(formatUnlock) : [],
+        odoo: {
+          linksAvailable: Boolean(links), linksStale: Boolean(links?.stale), linksFetchedAt: links?.fetchedAt || null,
+          realAvailable: Boolean(invoices), realTruncated: Boolean(invoices?.truncated)
+        },
+        // Compatibilidad con la versión anterior del tablero.
+        metrics: { forecast: headline.forecast, actual: headline.realMonth, whatIf: headline.whatIfWeek, variance: headline.gapForecast }
       });
-      const forecastTotal = forecasts.reduce((sum, row) => sum + Number(row.amount), 0);
-      const actualTotal = actualRows.reduce((sum, row) => sum + row.untaxed, 0);
-      const currentWeek = mondayOf(now);
-      const currentWhatIf = commitments.filter((row) => String(row.week_start).slice(0,10) === currentWeek);
-      res.json({ period, currentWeek, forecasts, commitments, actualByPartner, actualBySellerPartner, sellers, metrics: {
-        forecast: forecastTotal, actual: actualTotal,
-        whatIf: currentWhatIf.reduce((sum, row) => sum + Number(row.amount), 0),
-        variance: actualTotal - forecastTotal
-      }});
     } catch (error) { next(error); }
   },
 
   async saveForecast(req, res, next) {
     try {
-      const year=integer(req.body.year), month=integer(req.body.month);
-      if (!validPeriod(year, month)) return res.status(400).json({ error:'Periodo inválido' });
-      const amount=asAmount(req.body.amount), partnerId=integer(req.body.partnerId);
-      if (!partnerId || !Number.isFinite(amount) || amount < 0 || !String(req.body.customerName||'').trim()) return res.status(400).json({ error:'Cliente y cantidad válida son requeridos' });
-      const period=await forecastModel.getOrCreatePeriod(year, month);
-      if (period.is_locked) return res.status(409).json({ error:'El forecast de este mes está cerrado. Un administrador debe abrirlo.' });
-      const sellerUserId=sellerScope(req, req.body.sellerUserId);
-      if (!sellerUserId) return res.status(400).json({ error:'Selecciona un vendedor' });
-      if (!await validateAssignedCustomer(sellerUserId, partnerId)) return res.status(403).json({ error:'Este cliente no está asignado al vendedor seleccionado en Odoo' });
-      const entry=await forecastModel.upsertForecast({ periodId:period.id,sellerUserId,partnerId,customerName:String(req.body.customerName).trim(),amount,updatedBy:req.user.id });
-      res.json({ entry });
-    } catch(error){ next(error); }
+      const prepared = prepareOwnEntries(req);
+      if (prepared.error) return res.status(prepared.status).json({ error: prepared.error });
+      const year = integer(req.body.year), month = integer(req.body.month);
+      const today = mexicoDate();
+      const periodError = periodWindowError(year, month, today, 'write');
+      if (periodError) return res.status(400).json({ error: periodError });
+      const user = req.authUser;
+      // Primero se busca sin crear: un intento rechazado nunca crea el periodo.
+      const found = await forecastModel.findPeriod(year, month);
+      const unlocks = found ? await forecastModel.listActiveForecastUnlocks(found.id, [Number(user.id)]) : [];
+      const state = forecastEditState({ period: found, unlocks, ended: isPastMonth(year, month, today) });
+      if (!state.editable) {
+        return res.status(409).json({
+          error: state.reason === 'ended'
+            ? 'Ese mes ya terminó. Pide a un administrador que lo reabra para ti.'
+            : 'El forecast de este mes está cerrado. Pide a un administrador que lo reabra para ti.'
+        });
+      }
+      const existing = found ? await forecastModel.listForecasts(found.id, [Number(user.id)]) : [];
+      const named = await attachLinkedNames(user, prepared.entries, existing);
+      if (named.error) return res.status(named.status).json({ error: named.error });
+      const period = found || await forecastModel.getOrCreatePeriod(year, month);
+      const rows = await forecastModel.upsertForecasts({ periodId: period.id, sellerUserId: Number(user.id), entries: named.entries, updatedBy: user.id });
+      const label = `${year}-${pad(month)}`;
+      audit(res, { title: `Forecast ${label} de ${fullName(user)}: ${rows.length} cliente(s)`, entityId: period.id, details: { vendedor: fullName(user), vendedorId: Number(user.id), periodo: label, clientes: rows.length } });
+      res.json({ entries: rows, entry: rows[0], title: `Forecast ${label}: ${rows.length} cliente(s)` });
+    } catch (error) { next(error); }
   },
 
-  async saveWhatIf(req,res,next){
-    try{
-      const amount=asAmount(req.body.amount), partnerId=integer(req.body.partnerId), weekStart=String(req.body.weekStart||'');
-      if(!partnerId || !Number.isFinite(amount) || amount<0 || !isoDate.test(weekStart) || mondayOf(weekStart)!==weekStart) return res.status(400).json({error:'Cliente, semana y cantidad válida son requeridos'});
-      const currentWeek=mondayOf(mexicoDate());
-      if(req.authUser.role==='vendedor' && weekStart!==currentWeek) return res.status(409).json({error:'Esta semana ya terminó y no puede ser modificada'});
-      const sellerUserId=sellerScope(req,req.body.sellerUserId);
-      if(!sellerUserId) return res.status(400).json({error:'Selecciona un vendedor'});
-      if (!await validateAssignedCustomer(sellerUserId, partnerId)) return res.status(403).json({ error:'Este cliente no está asignado al vendedor seleccionado en Odoo' });
-      const entry=await forecastModel.upsertWhatIf({sellerUserId,partnerId,customerName:String(req.body.customerName||'').trim(),weekStart,amount,updatedBy:req.user.id});
-      res.json({entry});
-    }catch(error){next(error);}
+  async saveWhatIf(req, res, next) {
+    try {
+      const prepared = prepareOwnEntries(req);
+      if (prepared.error) return res.status(prepared.status).json({ error: prepared.error });
+      const weekStart = String(req.body.weekStart || '');
+      const today = mexicoDate();
+      const weekError = weekWindowError(weekStart, today);
+      if (weekError) return res.status(400).json({ error: weekError });
+      const user = req.authUser;
+      const unlocks = await forecastModel.listActiveWhatIfUnlocks([Number(user.id)], weekStart);
+      const state = whatIfEditState({ weekStart, today, unlocks });
+      if (!state.editable) {
+        return res.status(409).json({
+          error: state.state === 'future'
+            ? 'Esa semana todavía no empieza. Podrás capturarla a partir del lunes.'
+            : 'Esta semana ya terminó. Pide a un administrador que la reabra para ti.'
+        });
+      }
+      const existing = await forecastModel.listWhatIf(weekStart, weekStart, [Number(user.id)]);
+      const named = await attachLinkedNames(user, prepared.entries, existing);
+      if (named.error) return res.status(named.status).json({ error: named.error });
+      const rows = await forecastModel.upsertWhatIfs({ sellerUserId: Number(user.id), weekStart, entries: named.entries, updatedBy: user.id });
+      audit(res, { title: `What-if semana ${weekStart} de ${fullName(user)}: ${rows.length} cliente(s)`, details: { vendedor: fullName(user), vendedorId: Number(user.id), semana: weekStart, clientes: rows.length } });
+      res.json({ entries: rows, entry: rows[0], title: `What-if semana ${weekStart}: ${rows.length} cliente(s)` });
+    } catch (error) { next(error); }
   },
 
-  async setLock(req,res,next){
-    try{
-      if(req.authUser.role!=='admin' || (!isSuperuser(req.authUser) && !req.authUser.permissions?.includes('forecast.manage'))) return res.status(403).json({error:'No tienes permiso para abrir o cerrar el forecast'});
-      const year=integer(req.body.year),month=integer(req.body.month);
-      if(!validPeriod(year,month) || typeof req.body.locked!=='boolean') return res.status(400).json({error:'Periodo y estado requeridos'});
-      const period=await forecastModel.setPeriodLock(year,month,req.body.locked,req.user.id);
-      res.json({period,title:`Forecast ${year}-${String(month).padStart(2,'0')} ${req.body.locked?'cerrado':'abierto'}`});
-    }catch(error){next(error);}
+  // Requiere forecast.manage (ruta).
+  async setLock(req, res, next) {
+    try {
+      const year = integer(req.body.year), month = integer(req.body.month);
+      if (typeof req.body.locked !== 'boolean') return res.status(400).json({ error: 'Periodo y estado requeridos' });
+      const periodError = periodWindowError(year, month, mexicoDate(), 'write');
+      if (periodError) return res.status(400).json({ error: periodError });
+      const period = await forecastModel.setPeriodLock(year, month, req.body.locked, req.user.id);
+      // Cerrar el mes lo cierra para todos: también terminan las reaperturas individuales.
+      const revoked = req.body.locked ? await forecastModel.revokeForecastUnlocksForPeriod(period.id, req.user.id) : 0;
+      const title = `Forecast ${year}-${pad(month)} ${req.body.locked ? 'cerrado' : 'abierto'} para todos`;
+      audit(res, { title, entityId: period.id, details: { periodo: `${year}-${pad(month)}`, cerrado: req.body.locked, reaperturasCerradas: revoked } });
+      res.json({ period, revokedUnlocks: revoked, title });
+    } catch (error) { next(error); }
+  },
+
+  // Requiere forecast.manage (ruta).
+  async listUnlocks(req, res, next) {
+    try {
+      const today = mexicoDate();
+      const { year, month } = readPeriod(req.query, today);
+      const periodError = periodWindowError(year, month, today, 'read');
+      if (periodError) return res.status(400).json({ error: periodError });
+      const period = await forecastModel.findPeriod(year, month);
+      const [forecastUnlocks, whatIfUnlocks] = await Promise.all([
+        forecastModel.listActiveForecastUnlocks(period?.id, null),
+        forecastModel.listActiveWhatIfUnlocks(null, minWeekFor(today))
+      ]);
+      res.json({ unlocks: [...forecastUnlocks, ...whatIfUnlocks].map(formatUnlock) });
+    } catch (error) { next(error); }
+  },
+
+  // Requiere forecast.manage (ruta). Reabre el forecast de un mes (cerrado o ya terminado) o el what-if de una semana pasada para UN vendedor.
+  async grantUnlock(req, res, next) {
+    try {
+      const type = req.body.type;
+      if (!['forecast', 'what-if'].includes(type)) return res.status(400).json({ error: 'Tipo de reapertura inválido' });
+      const sellerUserId = integer(req.body.sellerUserId);
+      let expiresAt;
+      try { expiresAt = unlockExpiresAt(req.body.duration); } catch {
+        return res.status(400).json({ error: 'Elige una duración válida: 2 horas, 24 horas, 3 días o hasta que la cierres' });
+      }
+      const today = mexicoDate();
+      const name = (seller) => fullName(seller);
+      if (type === 'forecast') {
+        const year = integer(req.body.year), month = integer(req.body.month);
+        const periodError = periodWindowError(year, month, today, 'write');
+        if (periodError) return res.status(400).json({ error: periodError });
+        const sellers = await forecastModel.listSellers();
+        const seller = sellers.find((row) => Number(row.id) === sellerUserId);
+        if (!seller) return res.status(404).json({ error: 'No encontramos a ese vendedor' });
+        const found = await forecastModel.findPeriod(year, month);
+        if (!found?.is_locked && !isPastMonth(year, month, today)) {
+          return res.status(409).json({ error: 'El forecast de este mes está abierto para todos; no hace falta reabrirlo.' });
+        }
+        const period = found || await forecastModel.getOrCreatePeriod(year, month);
+        const unlock = await forecastModel.grantForecastUnlock({ periodId: period.id, sellerUserId, grantedBy: req.user.id, expiresAt });
+        const label = `${year}-${pad(month)}`;
+        const title = `Forecast ${label} reabierto para ${name(seller)}`;
+        audit(res, { title, entityId: unlock.id, details: { vendedor: name(seller), vendedorId: sellerUserId, periodo: label, vence: expiresAt ? expiresAt.toISOString() : 'hasta cerrarla' } });
+        return res.status(201).json({ unlock: formatUnlock({ ...unlock, ...seller, id: unlock.id }), title });
+      }
+      const weekStart = String(req.body.weekStart || '');
+      const weekError = weekWindowError(weekStart, today);
+      if (weekError) return res.status(400).json({ error: weekError });
+      if (weekStart >= mondayOf(today)) return res.status(409).json({ error: 'Solo se pueden reabrir semanas que ya terminaron; la semana en curso ya está abierta.' });
+      const sellers = await forecastModel.listSellers();
+      const seller = sellers.find((row) => Number(row.id) === sellerUserId);
+      if (!seller) return res.status(404).json({ error: 'No encontramos a ese vendedor' });
+      const unlock = await forecastModel.grantWhatIfUnlock({ sellerUserId, weekStart, grantedBy: req.user.id, expiresAt });
+      const title = `What-if semana ${weekStart} reabierto para ${name(seller)}`;
+      audit(res, { title, entityId: unlock.id, details: { vendedor: name(seller), vendedorId: sellerUserId, semana: weekStart, vence: expiresAt ? expiresAt.toISOString() : 'hasta cerrarla' } });
+      return res.status(201).json({ unlock: formatUnlock({ ...unlock, ...seller, id: unlock.id }), title });
+    } catch (error) { next(error); }
+  },
+
+  // Requiere forecast.manage (ruta). Cierra ya todas las reaperturas activas de esa llave.
+  async revokeUnlock(req, res, next) {
+    try {
+      const type = req.params.type;
+      const id = /^\d{1,12}$/.test(String(req.params.id)) ? Number(req.params.id) : 0;
+      if (!['forecast', 'what-if'].includes(type) || !id) return res.status(400).json({ error: 'Reapertura inválida' });
+      const target = await forecastModel.findUnlock(type, id);
+      const row = target ? await forecastModel.revokeUnlock(type, id, req.user.id) : null;
+      if (!row) return res.status(404).json({ error: 'Esa reapertura ya estaba cerrada o ya venció' });
+      const scopeLabel = type === 'forecast' ? `forecast (periodo ${target.period_id})` : `what-if semana ${target.week_start}`;
+      const title = `Reapertura de ${scopeLabel} cerrada para ${fullName(target)}`;
+      audit(res, { title, entityId: id, details: { vendedor: fullName(target), vendedorId: Number(target.seller_user_id), tipo: type, semana: target.week_start, periodoId: target.period_id, cerradas: row.revokedCount } });
+      res.json({ unlock: formatUnlock({ ...row, type, first_name: target.first_name, last_name: target.last_name }), title });
+    } catch (error) { next(error); }
   }
 };
-

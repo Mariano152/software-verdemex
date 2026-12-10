@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import './DriverEmergencyContactsSection.css';
 
 const EMPTY_FORM = {
@@ -20,6 +21,7 @@ export default function DriverEmergencyContactModal({
 }) {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -39,6 +41,8 @@ export default function DriverEmergencyContactModal({
   }, [contact, isNew, isOpen]);
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [mode, contact?.id]);
+
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
 
   if (!isOpen) return null;
 
@@ -65,14 +69,14 @@ export default function DriverEmergencyContactModal({
   };
 
   return (
-    <div ref={overlayRef} className="maintenance-modal-overlay" onClick={onClose}>
-      <div ref={modalRef} className="maintenance-modal driver-contact-modal" onClick={(event) => event.stopPropagation()}>
+    <div ref={overlayRef} className="maintenance-modal-overlay" role="presentation">
+      <div ref={modalRef} className="maintenance-modal driver-contact-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="maintenance-modal-header">
           <div>
-            <h3>
+            <h3 id={titleId}>
               {isNew ? 'Nuevo contacto de emergencia' : isViewMode ? 'Detalle del contacto' : 'Editar contacto'}
             </h3>
-            <p>Nombre, parentesco y telefono del contacto</p>
+            <p>Nombre, parentesco y teléfono del contacto</p>
           </div>
           <button type="button" className="maintenance-close-btn" onClick={onClose}>Cerrar</button>
         </div>
@@ -87,7 +91,7 @@ export default function DriverEmergencyContactModal({
             <input value={formData.parentesco} onChange={(event) => handleChange('parentesco', event.target.value)} readOnly={isViewMode} />
           </label>
           <label className="full-width">
-            <span>Numero</span>
+            <span>Número</span>
             <input value={formData.numero_telefono} onChange={(event) => handleChange('numero_telefono', event.target.value)} readOnly={isViewMode} />
           </label>
         </div>
@@ -103,7 +107,7 @@ export default function DriverEmergencyContactModal({
             <>
               <button type="button" className="secondary-btn" onClick={onClose}>Cancelar</button>
               <button type="button" className="primary-btn" onClick={handleSubmit} disabled={loading}>
-                {loading ? 'Guardando...' : 'Guardar'}
+                {loading ? 'Guardando…' : 'Guardar'}
               </button>
             </>
           )}

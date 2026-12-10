@@ -6,13 +6,21 @@ export const ROUTE_STATUS_OPTIONS = [
 ];
 
 export const ROUTE_TYPE_OPTIONS = [
-  { value: 'gondola', label: 'Gondola' },
+  { value: 'gondola', label: 'Góndola' },
   { value: 'trailer', label: 'Trailer' },
   { value: 'ambos', label: 'Ambos' }
 ];
 
+// Fecha de hoy en la hora local del usuario (toISOString usaría UTC y, en México,
+// después de las 18:00 marcaría el día siguiente).
+const getLocalDateString = (date = new Date()) => [
+  date.getFullYear(),
+  String(date.getMonth() + 1).padStart(2, '0'),
+  String(date.getDate()).padStart(2, '0')
+].join('-');
+
 export const createEmptyRouteForm = () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalDateString();
 
   return {
     conductor_id: '',
@@ -78,7 +86,7 @@ export const getRouteStatusColor = (status) => {
 };
 
 export const getVehicleLabel = (vehicle) => {
-  if (!vehicle) return 'Sin vehiculo';
+  if (!vehicle) return 'Sin vehículo';
 
   const parts = [
     vehicle.numero_economico,
@@ -89,4 +97,4 @@ export const getVehicleLabel = (vehicle) => {
   return parts.join(' - ') || vehicle.id;
 };
 
-export const getRouteCode = (route) => (route?.id ? route.id.slice(0, 8).toUpperCase() : 'SIN-ID');
+export const getRouteCode = (route) => (route?.id ? String(route.id).slice(0, 8).toUpperCase() : 'SIN-ID');

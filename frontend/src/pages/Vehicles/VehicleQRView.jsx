@@ -1,4 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
+import { LuArrowLeft, LuDownload, LuPrinter, LuShare2 } from 'react-icons/lu';
 import { mockVehicles } from '../../data/mockData';
 import './VehicleQRView.css';
 
@@ -12,7 +13,7 @@ export default function VehicleQRView() {
   return (
     <div className="vehicle-qr-view">
       <div className="page-header">
-        <Link to={`/vehicles/${id}`} className="btn btn-outline">← Volver</Link>
+        <Link to={`/vehicles/${id}`} className="btn btn-outline"><LuArrowLeft aria-hidden="true" /> Volver</Link>
         <div>
           <h1>Código QR del Vehículo</h1>
           <p className="subtitle">Placa: {vehicle?.plate}</p>
@@ -24,7 +25,7 @@ export default function VehicleQRView() {
           <div className="card-header">Código QR</div>
           <div className="qr-content">
             <div className="qr-placeholder">
-              <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+              <svg viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label={`Código QR: ${qrString}`}>
                 {/* Patrón simple de QR simulado */}
                 <rect x="10" y="10" width="280" height="280" fill="white" stroke="#2d7a3e" strokeWidth="2"/>
                 <g fill="#2d7a3e">
@@ -74,7 +75,7 @@ export default function VehicleQRView() {
             </div>
             <div className="info-item">
               <span className="label">Capacidad</span>
-              <span className="value">{vehicle?.capacity.toLocaleString()} kg</span>
+              <span className="value">{Number(vehicle?.capacity || 0).toLocaleString('es-MX')} kg</span>
             </div>
           </div>
         </div>
@@ -83,14 +84,14 @@ export default function VehicleQRView() {
       <div className="card">
         <div className="card-header">Opciones de Impresión</div>
         <div className="print-options">
-          <button className="btn btn-secondary" onClick={() => window.print()}>
-            🖨️ Imprimir Código QR
+          <button type="button" className="btn btn-secondary" onClick={() => window.print()}>
+            <LuPrinter aria-hidden="true" /> Imprimir Código QR
           </button>
-          <button className="btn btn-outline">
-            📥 Descargar como PNG
+          <button type="button" className="btn btn-outline">
+            <LuDownload aria-hidden="true" /> Descargar como PNG
           </button>
-          <button className="btn btn-outline">
-            📤 Compartir
+          <button type="button" className="btn btn-outline">
+            <LuShare2 aria-hidden="true" /> Compartir
           </button>
         </div>
       </div>

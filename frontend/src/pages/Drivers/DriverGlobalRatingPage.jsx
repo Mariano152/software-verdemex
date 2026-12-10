@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import NotificationModal from '../../components/Notifications/NotificationModal';
+import { LuCircleCheck, LuClock, LuSearchX, LuUsers } from 'react-icons/lu';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import {
   createDriverRating,
   fetchDriverById,
@@ -8,7 +10,8 @@ import {
   updateDriverRating
 } from './driverApi';
 import DriverRatingModal from './DriverRatingModal';
-import { buildDriverStars, formatDriverRating } from './driverFormatting';
+import { formatDriverRating } from './driverFormatting';
+import DriverStars from './DriverStars';
 import {
   buildWeekOptions,
   fetchInternetCurrentDateString,
@@ -155,7 +158,7 @@ export default function DriverGlobalRatingPage() {
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: recordId ? 'Rating actualizado correctamente' : 'Rating creado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
@@ -165,20 +168,17 @@ export default function DriverGlobalRatingPage() {
 
   return (
     <div className="global-rating-page">
-      <div className="global-rating-header">
-        <div>
-          <h1>Calificar</h1>
-          <p className="global-rating-subtitle">Control semanal de ratings para todos los conductores.</p>
-        </div>
-        <div className="global-rating-actions">
-          <Link to="/drivers" className="btn btn-outline">Ver conductores</Link>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Conductores"
+        title="Calificar"
+        caption="Control semanal de ratings para todos los conductores."
+        actions={<Link to="/drivers" className="btn btn-outline">Ver conductores</Link>}
+      />
 
       <div className="global-rating-summary">
         <div className="global-rating-card">
           <span>Fecha de referencia</span>
-          <strong>{referenceDate || '-'}</strong>
+          <strong className="vx-num">{referenceDate || '-'}</strong>
         </div>
         <div className="global-rating-card">
           <span>Semana activa</span>
@@ -186,11 +186,11 @@ export default function DriverGlobalRatingPage() {
         </div>
         <div className="global-rating-card success">
           <span>Calificados</span>
-          <strong>{ratedCount}</strong>
+          <strong className="vx-num">{ratedCount}</strong>
         </div>
         <div className="global-rating-card danger">
           <span>Pendientes</span>
-          <strong>{pendingCount}</strong>
+          <strong className="vx-num">{pendingCount}</strong>
         </div>
       </div>
 
@@ -204,7 +204,7 @@ export default function DriverGlobalRatingPage() {
                 type="search"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Nombre, NSS o telefono"
+                placeholder="Nombre, NSS o teléfono"
               />
             </div>
 
@@ -226,11 +226,25 @@ export default function DriverGlobalRatingPage() {
 
       <div className="global-rating-list">
         {loading ? (
-          <div className="driver-empty"><p>Cargando conductores...</p></div>
+          <PageSkeleton tiles={0} panels={0} rows={4} label="Cargando conductores…" />
         ) : error ? (
-          <div className="driver-empty"><p>Error: {error}</p></div>
+          <PageState
+            variant="error"
+            boxed
+            title="No pudimos cargar los conductores"
+            text={error}
+            action={<button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reintentar</button>}
+          />
         ) : filteredDrivers.length === 0 ? (
-          <div className="driver-empty"><p>No se encontraron conductores con los filtros actuales.</p></div>
+          <PageState
+            boxed
+            icon={driversWithStatus.length === 0 ? LuUsers : LuSearchX}
+            title={driversWithStatus.length === 0 ? 'Aún no hay conductores' : 'Sin coincidencias'}
+            text={driversWithStatus.length === 0 ? 'Da de alta conductores para calificarlos cada semana.' : 'No se encontraron conductores con los filtros actuales.'}
+            action={driversWithStatus.length > 0 ? (
+              <button type="button" className="btn btn-outline" onClick={() => { setSearchTerm(''); setStatusFilter('todos'); }}>Limpiar filtros</button>
+            ) : null}
+          />
         ) : (
           filteredDrivers.map((driver) => (
             <div
@@ -241,13 +255,13 @@ export default function DriverGlobalRatingPage() {
                 <div className="global-rating-driver-head">
                   <div className="global-rating-driver-avatar">
                     {driver.imagen_url ? (
-                      <img src={driver.imagen_url} alt={driver.nombre} />
+                      <img src={driver.imagen_url} alt="" />
                     ) : (
                       <span>{driver.nombre?.charAt(0) || 'C'}</span>
                     )}
                   </div>
                   <div>
-                    <h3>{driver.nombre}</h3>
+                    <h2>{driver.nombre}</h2>
                     <p>{driver.numero_seguro_social} | {driver.telefono}</p>
                   </div>
                 </div>
@@ -255,11 +269,11 @@ export default function DriverGlobalRatingPage() {
                 <div className="global-rating-driver-stats">
                   <div>
                     <span className="record-label">Promedio</span>
-                    <strong>{formatDriverRating(driver.rating)}</strong>
+                    <strong className="vx-num">{formatDriverRating(driver.rating)}</strong>
                   </div>
                   <div>
                     <span className="record-label">Estrellas</span>
-                    <strong>{buildDriverStars(driver.rating)}</strong>
+                    <strong><DriverStars rating={driver.rating} /></strong>
                   </div>
                   <div>
                     <span className="record-label">Semana</span>
@@ -267,7 +281,10 @@ export default function DriverGlobalRatingPage() {
                   </div>
                   <div>
                     <span className="record-label">Estado</span>
-                    <strong>{driver.isRated ? 'Calificado' : 'Pendiente'}</strong>
+                    <strong className={`global-rating-status ${driver.isRated ? 'is-done' : 'is-pending'}`}>
+                      {driver.isRated ? <LuCircleCheck aria-hidden="true" /> : <LuClock aria-hidden="true" />}
+                      {driver.isRated ? 'Calificado' : 'Pendiente'}
+                    </strong>
                   </div>
                 </div>
 
@@ -275,7 +292,7 @@ export default function DriverGlobalRatingPage() {
                   <div className="global-rating-driver-rating">
                     <div>
                       <span className="record-label">Rating capturado</span>
-                      <strong>{driver.currentWeekRating.calificacion} / 10</strong>
+                      <strong className="vx-num">{driver.currentWeekRating.calificacion} / 10</strong>
                     </div>
                     <div>
                       <span className="record-label">Fecha del rating</span>
@@ -290,6 +307,7 @@ export default function DriverGlobalRatingPage() {
                   type="button"
                   className={`btn ${driver.isRated ? 'btn-outline' : 'btn-primary'}`}
                   onClick={() => openModalForDriver(driver)}
+                  aria-label={`${driver.isRated ? 'Editar semana de' : 'Calificar semana de'} ${driver.nombre}`}
                 >
                   {driver.isRated ? 'Editar semana' : 'Calificar semana'}
                 </button>

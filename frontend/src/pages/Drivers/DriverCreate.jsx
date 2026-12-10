@@ -74,12 +74,12 @@ export default function DriverCreate() {
       <div className="driver-form-header">
         <Link to="/drivers" className="btn btn-outline">Volver</Link>
         <div className="driver-create-tabs" aria-label="Tipo de alta">
-          <Link to="/vehicles/create" className="driver-create-tab">Vehiculo</Link>
+          <Link to="/vehicles/create" className="driver-create-tab">Vehículo</Link>
           <span className="driver-create-tab active">Conductor</span>
         </div>
         <div>
           <h1>Registro de Nuevo Conductor</h1>
-          <p>Captura la informacion principal del conductor</p>
+          <p>Captura la información principal del conductor</p>
         </div>
       </div>
 
@@ -95,7 +95,7 @@ export default function DriverCreate() {
       <div className="card">
         <form onSubmit={handleSubmit}>
           <div className="form-section">
-            <h3>Informacion Base</h3>
+            <h2 className="form-section-title">Información Base</h2>
             <div className="driver-form-grid">
               <div className="full-width">
                 <label htmlFor="imagen">Imagen del conductor</label>
@@ -121,7 +121,7 @@ export default function DriverCreate() {
                 />
               </div>
               <div>
-                <label htmlFor="telefono">Telefono *</label>
+                <label htmlFor="telefono">Teléfono *</label>
                 <input
                   id="telefono"
                   type="tel"
@@ -133,7 +133,7 @@ export default function DriverCreate() {
                 />
               </div>
               <div>
-                <label htmlFor="numero_seguro_social">Numero de Seguro Social *</label>
+                <label htmlFor="numero_seguro_social">Número de Seguro Social *</label>
                 <input
                   id="numero_seguro_social"
                   type="text"
@@ -152,11 +152,11 @@ export default function DriverCreate() {
                   name="domicilio"
                   value={formData.domicilio}
                   onChange={handleChange}
-                  placeholder="Calle, numero, colonia, ciudad"
+                  placeholder="Calle, número, colonia, ciudad"
                 />
               </div>
               <div className="full-width">
-                <label htmlFor="descripcion">Descripcion</label>
+                <label htmlFor="descripcion">Descripción</label>
                 <textarea
                   id="descripcion"
                   name="descripcion"
@@ -174,7 +174,7 @@ export default function DriverCreate() {
               Cancelar
             </Link>
             <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
-              {loading ? 'Guardando...' : 'Registrar Conductor'}
+              {loading ? 'Guardando…' : 'Registrar conductor'}
             </button>
           </div>
         </form>

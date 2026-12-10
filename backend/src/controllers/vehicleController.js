@@ -5,6 +5,7 @@ import { driverModel } from '../models/driverModel.js';
 import { cloudinaryService } from '../services/cloudinaryService.js';
 import { VALID_FUEL_TYPES, normalizeFuelType } from '../constants/fuelTypes.js';
 import { isSuperuser } from '../config/permissions.js';
+import { isCloudinaryDeliveryUrl, setFileHeaders } from '../utils/fileTypes.js';
 
 const requestHasPermission = (req, permission) => isSuperuser(req.authUser)
   || (Array.isArray(req.authUser?.permissions) && req.authUser.permissions.includes(permission));
@@ -26,7 +27,6 @@ const extractFileList = (document) => {
   }
 };
 
-const isRemoteUrl = (value = '') => /^https?:\/\//i.test(value);
 const VALID_VEHICLE_STATES = ['activo', 'inactivo', 'en_mantenimiento'];
 const VALID_VEHICLE_TYPES = ['Torton', 'Tracto', 'Remolque', 'Rabon', 'Pipa', 'Gondola', 'Plataforma', 'Roll Off', 'Vacuum', 'Tanque Diesel', 'Contenedor', 'Maquinaria'];
 const VEHICLE_PHOTO_TYPES = [
@@ -237,7 +237,10 @@ const validateGlobalGasolineData = (gasolineData, operationParameters = null) =>
   return null;
 };
 
-const isGasolineValidationError = (error) => (
+// Errores de PostgreSQL (traen `severity`): su mensaje nunca se muestra al usuario.
+const isDatabaseError = (error) => Boolean(error?.severity && typeof error?.code === 'string');
+
+const isGasolineValidationError = (error) => !isDatabaseError(error) && (
   error?.statusCode === 400
   || String(error?.message || '').startsWith('Selecciona la pipa')
   || String(error?.message || '').startsWith('La pipa seleccionada')
@@ -690,8 +693,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('❌ Error creando vehículo:', error);
       res.status(500).json({
-        message: 'Error al crear vehículo',
-        error: error.message
+        message: 'Error al crear vehículo'
       });
     }
   },
@@ -721,8 +723,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo vehículo:', error);
       res.status(500).json({
-        message: 'Error al obtener vehículo',
-        error: error.message
+        message: 'Error al obtener vehículo'
       });
     }
   },
@@ -748,8 +749,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo elementos de seguridad:', error);
       res.status(500).json({
-        message: 'Error al obtener elementos de seguridad',
-        error: error.message
+        message: 'Error al obtener elementos de seguridad'
       });
     }
   },
@@ -772,8 +772,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo parametros del vehiculo:', error);
       res.status(500).json({
-        message: 'Error al obtener parametros del vehiculo',
-        error: error.message
+        message: 'Error al obtener parametros del vehiculo'
       });
     }
   },
@@ -843,7 +842,7 @@ export const vehicleController = {
         parameters: savedParameters
       });
     } catch (error) {
-      if (error.statusCode === 400) {
+      if (error.statusCode === 400 && !isDatabaseError(error)) {
         return res.status(400).json({ message: error.message });
       }
       if (error.code === '42P01') {
@@ -854,8 +853,7 @@ export const vehicleController = {
 
       console.error('Error guardando parametros del vehiculo:', error);
       res.status(500).json({
-        message: 'Error al guardar parametros del vehiculo',
-        error: error.message
+        message: 'Error al guardar parametros del vehiculo'
       });
     }
   },
@@ -883,8 +881,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo historial del vehiculo:', error);
       res.status(500).json({
-        message: 'Error al obtener historial del vehiculo',
-        error: error.message
+        message: 'Error al obtener historial del vehiculo'
       });
     }
   },
@@ -917,8 +914,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo registro de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al obtener registro de mantenimiento',
-        error: error.message
+        message: 'Error al obtener registro de mantenimiento'
       });
     }
   },
@@ -985,7 +981,7 @@ export const vehicleController = {
         maintenanceRecord: createdRecord
       });
     } catch (error) {
-      if (error.statusCode === 400) {
+      if (error.statusCode === 400 && !isDatabaseError(error)) {
         return res.status(400).json({ message: error.message });
       }
       if (error.code === '42P01') {
@@ -995,8 +991,7 @@ export const vehicleController = {
       }
       console.error('Error creando registro de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al crear registro de mantenimiento',
-        error: error.message
+        message: 'Error al crear registro de mantenimiento'
       });
     }
   },
@@ -1104,8 +1099,7 @@ export const vehicleController = {
       }
       console.error('Error actualizando registro de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al actualizar registro de mantenimiento',
-        error: error.message
+        message: 'Error al actualizar registro de mantenimiento'
       });
     }
   },
@@ -1143,8 +1137,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando registro de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al eliminar registro de mantenimiento',
-        error: error.message
+        message: 'Error al eliminar registro de mantenimiento'
       });
     }
   },
@@ -1167,9 +1160,7 @@ export const vehicleController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       if (error.code === '42P01') {
@@ -1179,8 +1170,7 @@ export const vehicleController = {
       }
       console.error('Error descargando archivo de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo de mantenimiento',
-        error: error.message
+        message: 'Error al descargar archivo de mantenimiento'
       });
     }
   },
@@ -1230,8 +1220,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando archivo de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo de mantenimiento',
-        error: error.message
+        message: 'Error al eliminar archivo de mantenimiento'
       });
     }
   },
@@ -1264,8 +1253,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo registro de gasolina:', error);
       res.status(500).json({
-        message: 'Error al obtener registro de gasolina',
-        error: error.message
+        message: 'Error al obtener registro de gasolina'
       });
     }
   },
@@ -1358,8 +1346,7 @@ export const vehicleController = {
       }
       console.error('Error creando registro de gasolina:', error);
       res.status(500).json({
-        message: 'Error al crear registro de gasolina',
-        error: error.message
+        message: 'Error al crear registro de gasolina'
       });
     }
   },
@@ -1497,8 +1484,7 @@ export const vehicleController = {
       }
       console.error('Error actualizando registro de gasolina:', error);
       res.status(500).json({
-        message: 'Error al actualizar registro de gasolina',
-        error: error.message
+        message: 'Error al actualizar registro de gasolina'
       });
     }
   },
@@ -1537,8 +1523,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando registro de gasolina:', error);
       res.status(500).json({
-        message: 'Error al eliminar registro de gasolina',
-        error: error.message
+        message: 'Error al eliminar registro de gasolina'
       });
     }
   },
@@ -1561,9 +1546,7 @@ export const vehicleController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       if (error.code === '42P01') {
@@ -1573,8 +1556,7 @@ export const vehicleController = {
       }
       console.error('Error descargando archivo de gasolina:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo de gasolina',
-        error: error.message
+        message: 'Error al descargar archivo de gasolina'
       });
     }
   },
@@ -1624,8 +1606,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando archivo de gasolina:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo de gasolina',
-        error: error.message
+        message: 'Error al eliminar archivo de gasolina'
       });
     }
   },
@@ -1650,8 +1631,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error listando registros globales de gasolina:', error);
       res.status(500).json({
-        message: 'Error al listar registros globales de gasolina',
-        error: error.message
+        message: 'Error al listar registros globales de gasolina'
       });
     }
   },
@@ -1671,8 +1651,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo registro global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al obtener registro global de gasolina',
-        error: error.message
+        message: 'Error al obtener registro global de gasolina'
       });
     }
   },
@@ -1749,8 +1728,7 @@ export const vehicleController = {
       }
       console.error('Error creando registro global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al crear registro global de gasolina',
-        error: error.message
+        message: 'Error al crear registro global de gasolina'
       });
     }
   },
@@ -1900,8 +1878,7 @@ export const vehicleController = {
       }
       console.error('Error actualizando registro global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al actualizar registro global de gasolina',
-        error: error.message
+        message: 'Error al actualizar registro global de gasolina'
       });
     }
   },
@@ -1941,8 +1918,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando registro global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al eliminar registro global de gasolina',
-        error: error.message
+        message: 'Error al eliminar registro global de gasolina'
       });
     }
   },
@@ -1965,9 +1941,7 @@ export const vehicleController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       if (error.code === '42P01' || error.code === '42703') {
@@ -1977,8 +1951,7 @@ export const vehicleController = {
       }
       console.error('Error descargando archivo global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo global de gasolina',
-        error: error.message
+        message: 'Error al descargar archivo global de gasolina'
       });
     }
   },
@@ -2028,8 +2001,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando archivo global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo global de gasolina',
-        error: error.message
+        message: 'Error al eliminar archivo global de gasolina'
       });
     }
   },
@@ -2098,8 +2070,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error registrando firma global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al registrar la firma de gasolina',
-        error: error.message
+        message: 'Error al registrar la firma de gasolina'
       });
     }
   },
@@ -2123,15 +2094,12 @@ export const vehicleController = {
         : selectedFile.tamano_bytes || 0;
       const dispositionType = req.query.inline === '1' ? 'inline' : 'attachment';
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `${dispositionType}; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: dispositionType === 'inline' });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       console.error('Error descargando archivo de firma global de gasolina:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo de firma',
-        error: error.message
+        message: 'Error al descargar archivo de firma'
       });
     }
   },
@@ -2156,8 +2124,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error listando registros globales de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al listar registros globales de mantenimiento',
-        error: error.message
+        message: 'Error al listar registros globales de mantenimiento'
       });
     }
   },
@@ -2177,8 +2144,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error obteniendo registro global de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al obtener registro global de mantenimiento',
-        error: error.message
+        message: 'Error al obtener registro global de mantenimiento'
       });
     }
   },
@@ -2234,7 +2200,7 @@ export const vehicleController = {
         maintenanceRecord: createdRecord
       });
     } catch (error) {
-      if (error.statusCode === 400) {
+      if (error.statusCode === 400 && !isDatabaseError(error)) {
         return res.status(400).json({ message: error.message });
       }
       if (error.code === '42P01' || error.code === '42703') {
@@ -2244,8 +2210,7 @@ export const vehicleController = {
       }
       console.error('Error creando registro global de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al crear registro global de mantenimiento',
-        error: error.message
+        message: 'Error al crear registro global de mantenimiento'
       });
     }
   },
@@ -2344,7 +2309,7 @@ export const vehicleController = {
         maintenanceRecord: updatedRecord
       });
     } catch (error) {
-      if (error.statusCode === 400) {
+      if (error.statusCode === 400 && !isDatabaseError(error)) {
         return res.status(400).json({ message: error.message });
       }
       if (error.code === '42P01' || error.code === '42703') {
@@ -2354,8 +2319,7 @@ export const vehicleController = {
       }
       console.error('Error actualizando registro global de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al actualizar registro global de mantenimiento',
-        error: error.message
+        message: 'Error al actualizar registro global de mantenimiento'
       });
     }
   },
@@ -2402,8 +2366,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando registro global de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al eliminar registro global de mantenimiento',
-        error: error.message
+        message: 'Error al eliminar registro global de mantenimiento'
       });
     }
   },
@@ -2426,9 +2389,7 @@ export const vehicleController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       if (error.code === '42P01' || error.code === '42703') {
@@ -2438,8 +2399,7 @@ export const vehicleController = {
       }
       console.error('Error descargando archivo global de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo global de mantenimiento',
-        error: error.message
+        message: 'Error al descargar archivo global de mantenimiento'
       });
     }
   },
@@ -2489,8 +2449,7 @@ export const vehicleController = {
       }
       console.error('Error eliminando archivo global de mantenimiento:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo global de mantenimiento',
-        error: error.message
+        message: 'Error al eliminar archivo global de mantenimiento'
       });
     }
   },
@@ -2621,8 +2580,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error guardando elementos de seguridad:', error);
       res.status(500).json({
-        message: 'Error al guardar elementos de seguridad',
-        error: error.message
+        message: 'Error al guardar elementos de seguridad'
       });
     }
   },
@@ -2663,8 +2621,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error actualizando elemento de seguridad:', error);
       res.status(500).json({
-        message: 'Error al actualizar elemento de seguridad',
-        error: error.message
+        message: 'Error al actualizar elemento de seguridad'
       });
     }
   },
@@ -2694,8 +2651,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error eliminando elemento de seguridad:', error);
       res.status(500).json({
-        message: 'Error al eliminar elemento de seguridad',
-        error: error.message
+        message: 'Error al eliminar elemento de seguridad'
       });
     }
   },
@@ -2801,8 +2757,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error eliminando vehiculo:', error);
       res.status(500).json({
-        message: 'Error al eliminar vehiculo',
-        error: error.message
+        message: 'Error al eliminar vehiculo'
       });
     }
   },
@@ -2824,8 +2779,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('Error listando vehículos:', error);
       res.status(500).json({
-        message: 'Error al listar vehículos',
-        error: error.message
+        message: 'Error al listar vehículos'
       });
     }
   },
@@ -3138,8 +3092,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('❌ Error actualizando vehículo:', error);
       res.status(500).json({
-        message: 'Error al actualizar vehículo',
-        error: error.message
+        message: 'Error al actualizar vehículo'
       });
     }
   },
@@ -3163,8 +3116,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('❌ Error obteniendo documento:', error);
       res.status(500).json({
-        message: 'Error al obtener documento',
-        error: error.message
+        message: 'Error al obtener documento'
       });
     }
   },
@@ -3297,8 +3249,7 @@ export const vehicleController = {
       }
       console.error('❌ [DOC_CREATE] Error FATAL:', error.message, error.stack);
       res.status(500).json({
-        message: 'Error al crear documento',
-        error: error.message
+        message: 'Error al crear documento'
       });
     }
   },
@@ -3452,8 +3403,7 @@ export const vehicleController = {
       }
       console.error('❌ [DOC_UPDATE] Error FATAL:', error.message, error.stack);
       res.status(500).json({
-        message: 'Error al actualizar documento',
-        error: error.message
+        message: 'Error al actualizar documento'
       });
     }
   },
@@ -3492,8 +3442,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('❌ Error eliminando documento:', error);
       res.status(500).json({
-        message: 'Error al eliminar documento',
-        error: error.message
+        message: 'Error al eliminar documento'
       });
     }
   },
@@ -3530,9 +3479,7 @@ export const vehicleController = {
         console.log(`   - dataType: ${typeof selectedFile.archivo_data}`);
         console.log(`   - isBuffer: ${Buffer.isBuffer(selectedFile.archivo_data)}`);
 
-        res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-        res.setHeader('Content-Length', fileSize);
+        setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
 
         console.log('✅ [DOC_DOWNLOAD] Headers set, sending file...');
         return res.send(selectedFile.archivo_data);
@@ -3543,7 +3490,8 @@ export const vehicleController = {
 
       // Verificar que el archivo existe
       if (!legacyPath || !fs.existsSync(legacyPath)) {
-        if (isRemoteUrl(legacyPath)) {
+        // Solo se redirige a Cloudinary; cualquier otra URL guardada se trata como no disponible.
+        if (isCloudinaryDeliveryUrl(legacyPath)) {
           return res.redirect(legacyPath);
         }
 
@@ -3553,21 +3501,29 @@ export const vehicleController = {
         });
       }
 
-      // Enviar archivo para descargar
+      // Enviar archivo para descargar, con las mismas cabeceras seguras que los archivos en BD
       const fileName = selectedFile?.nombre_original || path.basename(legacyPath);
+      const { size } = await fs.promises.stat(legacyPath);
       console.log(`📥 [DOC_DOWNLOAD] Sending file from disk: ${fileName}`);
-      res.download(legacyPath, fileName, (err) => {
-        if (err) {
-          console.error('❌ Error descargando archivo:', err);
+      const stream = fs.createReadStream(legacyPath);
+      // Las cabeceras del archivo se ponen solo cuando el archivo se abrió bien;
+      // si falla antes, se responde el JSON de error sin cabeceras de descarga.
+      stream.on('open', () => {
+        setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size, inline: false });
+      });
+      stream.on('error', (err) => {
+        console.error('❌ Error descargando archivo:', err);
+        if (!res.headersSent) {
+          res.status(500).json({ message: 'Error al descargar documento' });
         } else {
-          console.log(`✅ Archivo descargado: ${fileName}`);
+          res.destroy();
         }
       });
+      stream.pipe(res);
     } catch (error) {
       console.error('❌ [DOC_DOWNLOAD] Error FATAL:', error);
       res.status(500).json({
-        message: 'Error al descargar documento',
-        error: error.message
+        message: 'Error al descargar documento'
       });
     }
   },
@@ -3618,8 +3574,7 @@ export const vehicleController = {
     } catch (error) {
       console.error('❌ [DELETE_FILE] Error:', error.message);
       res.status(500).json({
-        message: 'Error al eliminar archivo',
-        error: error.message
+        message: 'Error al eliminar archivo'
       });
     }
   }

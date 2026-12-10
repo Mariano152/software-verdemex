@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { LuArrowLeft, LuMapPin, LuMapPinned, LuPencil, LuRoute, LuTrash2 } from 'react-icons/lu';
+import { PageSkeleton, PageState } from '../../components/PageState/PageState';
 import { deleteRoute, fetchRouteById } from './routeApi';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import {
@@ -49,18 +51,20 @@ const OrderDetail = () => {
   };
 
   if (loading) {
-    return <div className="order-detail"><p>Cargando ruta...</p></div>;
+    return <div className="order-detail"><PageSkeleton tiles={3} panels={2} rows={0} label="Cargando ruta…" /></div>;
   }
 
   if (!route) {
     return (
-      <div className="order-detail error">
-        <div className="error-message">
-          Ruta no encontrada
-          <Link to="/routes" className="btn">
-            Volver a la lista
-          </Link>
-        </div>
+      <div className="order-detail">
+        <PageState
+          variant={error ? 'error' : 'empty'}
+          icon={error ? undefined : LuRoute}
+          boxed
+          title={error ? 'No pudimos cargar la ruta' : 'Ruta no encontrada'}
+          text={error || 'Es posible que se haya eliminado o que el enlace no sea correcto.'}
+          action={<Link to="/routes" className="btn btn-primary">Volver a la lista</Link>}
+        />
       </div>
     );
   }
@@ -69,7 +73,7 @@ const OrderDetail = () => {
     <div className="order-detail">
       <section className="detail-hero">
         <div className="hero-content">
-          <div className="order-badge">R</div>
+          <div className="order-badge" aria-hidden="true"><LuRoute /></div>
           <div className="hero-info">
             <h1>{getRouteCode(route)}</h1>
             <p className="hero-subtitle">{route.conductor_nombre}</p>
@@ -82,30 +86,31 @@ const OrderDetail = () => {
           </div>
         </div>
         <div className="hero-actions">
-          <button className="btn btn-primary" onClick={() => navigate(`/routes/${id}/edit`)}>
+          <button type="button" className="btn btn-primary" onClick={() => navigate(`/routes/${id}/edit`)}>
+            <LuPencil aria-hidden="true" />
             Editar
           </button>
         </div>
       </section>
 
-      {error && <div className="error-message">{error}</div>}
+      {error && <div className="alert alert-danger" role="alert">{error}</div>}
 
       <div className="detail-grid">
         <section className="detail-card routes-card">
           <h2>Trayecto</h2>
           <div className="route-visual">
             <div className="location-box origin">
-              <div className="location-icon">O</div>
+              <div className="location-icon" aria-hidden="true"><LuMapPin /></div>
               <div className="location-info">
-                <span className="location-label">ORIGEN</span>
+                <span className="location-label">Origen</span>
                 <span className="location-name">{route.origen}</span>
               </div>
             </div>
             <div className="route-line"></div>
             <div className="location-box destination">
-              <div className="location-icon">D</div>
+              <div className="location-icon" aria-hidden="true"><LuMapPinned /></div>
               <div className="location-info">
-                <span className="location-label">DESTINO</span>
+                <span className="location-label">Destino</span>
                 <span className="location-name">{route.destino}</span>
               </div>
             </div>
@@ -113,14 +118,14 @@ const OrderDetail = () => {
         </section>
 
         <section className="detail-card">
-          <h2>Detalle Operativo</h2>
+          <h2>Detalle operativo</h2>
           <div className="info-rows">
             <div className="info-row"><span className="label">Ruta</span><span className="value">{getRouteCode(route)}</span></div>
-            <div className="info-row"><span className="label">Vehiculo</span><span className="value">{route.vehiculo_numero_economico || route.vehiculo_placa || '-'}</span></div>
+            <div className="info-row"><span className="label">Vehículo</span><span className="value">{route.vehiculo_numero_economico || route.vehiculo_placa || '-'}</span></div>
             <div className="info-row"><span className="label">Tipo de unidad</span><span className="value">{formatRouteType(route.tipo_unidad)}</span></div>
-            <div className="info-row"><span className="label">Kilometros</span><span className="value">{Number(route.kilometros_programados || 0).toLocaleString()} km</span></div>
-            <div className="info-row"><span className="label">Metros cubicos</span><span className="value">{Number(route.metros_cubicos_enviados || 0).toLocaleString()} m3</span></div>
-            <div className="info-row"><span className="label">Valor monetario</span><span className="value">${Number(route.valor_monetario || 0).toLocaleString()}</span></div>
+            <div className="info-row"><span className="label">Kilómetros</span><span className="value vx-num">{Number(route.kilometros_programados || 0).toLocaleString('es-MX')} km</span></div>
+            <div className="info-row"><span className="label">Metros cúbicos</span><span className="value vx-num">{Number(route.metros_cubicos_enviados || 0).toLocaleString('es-MX')} m³</span></div>
+            <div className="info-row"><span className="label">Valor monetario</span><span className="value vx-num">{Number(route.valor_monetario || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</span></div>
           </div>
         </section>
 
@@ -128,22 +133,22 @@ const OrderDetail = () => {
           <h2>Seguimiento</h2>
           <div className="info-rows">
             <div className="info-row"><span className="label">Conductor</span><span className="value">{route.conductor_nombre}</span></div>
-            <div className="info-row"><span className="label">Telefono</span><span className="value">{route.conductor_telefono || '-'}</span></div>
+            <div className="info-row"><span className="label">Teléfono</span><span className="value">{route.conductor_telefono || '-'}</span></div>
             <div className="info-row"><span className="label">Fecha de registro</span><span className="value">{route.fecha_registro ? new Date(route.fecha_registro).toLocaleDateString('es-MX') : '-'}</span></div>
             <div className="info-row"><span className="label">Fecha de entrega</span><span className="value">{route.fecha_entrega ? new Date(route.fecha_entrega).toLocaleDateString('es-MX') : '-'}</span></div>
-            <div className="info-row"><span className="label">Descripcion</span><span className="value">{route.descripcion || 'Sin descripcion'}</span></div>
+            <div className="info-row"><span className="label">Descripción</span><span className="value">{route.descripcion || 'Sin descripción'}</span></div>
             <div className="info-row"><span className="label">Observaciones</span><span className="value">{route.observaciones || 'Sin observaciones'}</span></div>
           </div>
         </section>
       </div>
 
       <section className="detail-card timeline-card">
-        <h2>Linea de Tiempo</h2>
+        <h2>Línea de tiempo</h2>
         <div className="timeline">
           <div className="timeline-event completed">
             <div className="timeline-marker"></div>
             <div className="timeline-text">
-              <span className="event-title">Ruta Registrada</span>
+              <span className="event-title">Ruta registrada</span>
               <span className="event-date">{route.fecha_registro ? new Date(route.fecha_registro).toLocaleDateString('es-MX') : '-'}</span>
             </div>
           </div>
@@ -165,11 +170,13 @@ const OrderDetail = () => {
       </section>
 
       <div className="detail-actions">
-        <button className="btn btn-secondary" onClick={() => navigate('/routes')}>
-          Volver a Rutas
+        <button type="button" className="btn btn-outline" onClick={() => navigate('/routes')}>
+          <LuArrowLeft aria-hidden="true" />
+          Volver a rutas
         </button>
-        <button className="btn btn-danger" onClick={handleDelete}>
-          Eliminar Ruta
+        <button type="button" className="btn btn-danger" onClick={handleDelete}>
+          <LuTrash2 aria-hidden="true" />
+          Eliminar ruta
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './ExpedienteSection.css';
 
 const formatDateTime = (value) => {
@@ -87,7 +87,7 @@ export default function ExpedienteSection({ vehicleId }) {
 
       {loading ? (
         <div className='expediente-empty'>
-          <p>Cargando historial...</p>
+          <p role='status'>Cargando historial...</p>
         </div>
       ) : error ? (
         <div className='expediente-empty'>
@@ -100,10 +100,10 @@ export default function ExpedienteSection({ vehicleId }) {
       ) : (
         <div className='expedientes-list'>
           {recentHistory.map((entry) => (
-            <div
+            <Link
               key={entry.id}
+              to={`/vehicles/${vehicleId}/history`}
               className='expediente-card history-card'
-              onClick={() => navigate(`/vehicles/${vehicleId}/history`)}
             >
               <div className='expediente-card-header'>
                 <h4>{entry.descripcion}</h4>
@@ -123,7 +123,7 @@ export default function ExpedienteSection({ vehicleId }) {
                 <span className='stat'>{entry.usuario_nombre || 'Sistema'}</span>
                 <span className='stat'>{formatDateTime(entry.created_at)}</span>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       )}

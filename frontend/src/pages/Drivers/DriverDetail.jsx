@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { LuArrowLeft, LuPencil, LuUserX } from 'react-icons/lu';
+import { PageSkeleton, PageState } from '../../components/PageState/PageState';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   createEmergencyContact,
@@ -19,13 +21,14 @@ import DriverEmergencyContactsSection from './DriverEmergencyContactsSection';
 import DriverDocumentsSection from './DriverDocumentsSection';
 import DriverHistorySection from './DriverHistorySection';
 import DriverRatingSection from './DriverRatingSection';
-import { buildDriverStars, formatDriverDate, formatDriverRating } from './driverFormatting';
+import { formatDriverRating } from './driverFormatting';
+import DriverStars from './DriverStars';
 import './DriverDetail.css';
 
 const TABS = [
-  { id: 'descripcion', label: 'Descripcion' },
+  { id: 'descripcion', label: 'Descripción' },
   { id: 'contacto', label: 'Contacto de emergencia' },
-  { id: 'documentacion', label: 'Documentacion' },
+  { id: 'documentacion', label: 'Documentación' },
   { id: 'historial', label: 'Historial' },
   { id: 'rating', label: 'Rating' }
 ];
@@ -43,6 +46,18 @@ export default function DriverDetail() {
   const [activeTab, setActiveTab] = useState('descripcion');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const tabRefs = useRef({});
+
+  // Pestañas accesibles: flechas izquierda/derecha, Inicio y Fin mueven el foco y activan la pestaña.
+  const handleTabKeyDown = (event, index) => {
+    const keyMap = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: TABS.length - 1 };
+    if (!(event.key in keyMap)) return;
+    event.preventDefault();
+    const nextIndex = (keyMap[event.key] + TABS.length) % TABS.length;
+    const nextTab = TABS[nextIndex];
+    setActiveTab(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
 
   useEffect(() => {
     const loadDriver = async () => {
@@ -64,11 +79,7 @@ export default function DriverDetail() {
   if (loading) {
     return (
       <div className="driver-detail-page">
-        <div className="card">
-          <div className="driver-empty">
-            <p>Cargando conductor...</p>
-          </div>
-        </div>
+        <PageSkeleton tiles={3} panels={1} rows={0} label="Cargando conductor…" />
       </div>
     );
   }
@@ -76,12 +87,14 @@ export default function DriverDetail() {
   if (error || !driver) {
     return (
       <div className="driver-detail-page">
-        <div className="card">
-          <div className="driver-empty">
-            <p>{error || 'Conductor no encontrado'}</p>
-            <Link to="/drivers" className="btn btn-primary">Volver a conductores</Link>
-          </div>
-        </div>
+        <PageState
+          variant={error ? 'error' : 'empty'}
+          icon={error ? undefined : LuUserX}
+          boxed
+          title={error ? 'No pudimos cargar el conductor' : 'Conductor no encontrado'}
+          text={error || 'Es posible que se haya eliminado o que el enlace no sea correcto.'}
+          action={<Link to="/drivers" className="btn btn-primary">Volver a conductores</Link>}
+        />
       </div>
     );
   }
@@ -90,7 +103,10 @@ export default function DriverDetail() {
     <div className="driver-detail-page">
       <div className="driver-detail-hero">
         <div>
-          <Link to="/drivers" className="btn btn-outline">Volver</Link>
+          <Link to="/drivers" className="btn btn-outline btn-sm driver-hero-back">
+            <LuArrowLeft aria-hidden="true" />
+            Volver
+          </Link>
           <div className="driver-hero-identity">
             {driver.imagen_url ? (
               <img src={driver.imagen_url} alt={driver.nombre} className="driver-hero-image" />
@@ -105,67 +121,77 @@ export default function DriverDetail() {
           <div className="driver-hero-stats">
             <div className="driver-stat-chip">
               <span className="driver-stat-label">NSS</span>
-              <span className="driver-stat-value">{driver.numero_seguro_social}</span>
+              <span className="driver-stat-value vx-num">{driver.numero_seguro_social}</span>
             </div>
             <div className="driver-stat-chip">
               <span className="driver-stat-label">Rating</span>
-              <span className="driver-stat-value">{formatDriverRating(driver.rating)}</span>
+              <span className="driver-stat-value vx-num">{formatDriverRating(driver.rating)}</span>
             </div>
             <div className="driver-stat-chip">
               <span className="driver-stat-label">Estrellas</span>
-              <span className="driver-stat-value">{buildDriverStars(driver.rating)}</span>
+              <span className="driver-stat-value"><DriverStars rating={driver.rating} /></span>
             </div>
           </div>
         </div>
 
         <div className="driver-detail-actions">
           <button type="button" className="btn btn-primary" onClick={() => navigate(`/drivers/${id}/edit`)}>
+            <LuPencil aria-hidden="true" />
             Editar
           </button>
         </div>
       </div>
 
-      <div className="driver-tabs">
-        {TABS.map((tab) => (
+      <div className="driver-tabs" role="tablist" aria-label="Secciones del conductor">
+        {TABS.map((tab, index) => (
           <button
             key={tab.id}
+            ref={(node) => { tabRefs.current[tab.id] = node; }}
+            id={`driver-tab-${tab.id}`}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            aria-controls="driver-tabpanel"
+            tabIndex={activeTab === tab.id ? 0 : -1}
             className={`driver-tab ${activeTab === tab.id ? 'active' : ''}`}
             onClick={() => setActiveTab(tab.id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             {tab.label}
           </button>
         ))}
       </div>
 
+      <div id="driver-tabpanel" role="tabpanel" aria-labelledby={`driver-tab-${activeTab}`} className="driver-tabpanel">
+
       {activeTab === 'descripcion' && (
         <div className="driver-info-grid">
           <div className="driver-info-card">
-            <label>Nombre completo</label>
+            <span className="driver-info-label">Nombre completo</span>
             <p>{driver.nombre}</p>
           </div>
           <div className="driver-info-card">
-            <label>Telefono</label>
+            <span className="driver-info-label">Teléfono</span>
             <p>{driver.telefono}</p>
           </div>
           <div className="driver-info-card">
-            <label>Numero de seguro social</label>
+            <span className="driver-info-label">Número de seguro social</span>
             <p>{driver.numero_seguro_social}</p>
           </div>
           <div className="driver-info-card">
-            <label>Domicilio</label>
+            <span className="driver-info-label">Domicilio</span>
             <p>{driver.domicilio || 'Sin domicilio capturado por ahora.'}</p>
           </div>
           <div className="driver-info-card">
-            <label>Rating actual</label>
-            <p>{formatDriverRating(driver.rating)} ({buildDriverStars(driver.rating)})</p>
+            <span className="driver-info-label">Rating actual</span>
+            <p><span className="vx-num">{formatDriverRating(driver.rating)}</span> <DriverStars rating={driver.rating} /></p>
           </div>
           <div className="driver-info-card">
-            <label>Descripcion</label>
-            <p>{driver.descripcion || 'Sin descripcion capturada por ahora.'}</p>
+            <span className="driver-info-label">Descripción</span>
+            <p>{driver.descripcion || 'Sin descripción capturada por ahora.'}</p>
           </div>
           <div className="driver-info-card">
-            <label>Imagen</label>
+            <span className="driver-info-label">Imagen</span>
             <p>{driver.imagen_url ? 'Imagen registrada' : 'Sin imagen capturada por ahora.'}</p>
             {driver.imagen_url ? (
               <img src={driver.imagen_url} alt={driver.nombre} className="driver-detail-image" />
@@ -309,6 +335,7 @@ export default function DriverDetail() {
           }}
         />
       )}
+      </div>
     </div>
   );
 }

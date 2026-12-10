@@ -1,6 +1,6 @@
 import express from 'express';
 import { driverController } from '../controllers/driverController.js';
-import { requirePermission, verifyToken } from '../middleware/auth.js';
+import { requirePermission, requirePermissionOrConductorOwner, verifyToken } from '../middleware/auth.js';
 import { driverUploadMiddleware } from '../middleware/driverUpload.js';
 import { documentUploadMiddleware } from '../middleware/documentUpload.js';
 
@@ -29,7 +29,9 @@ router.post('/:id/ratings', requirePermission('drivers.rate'), documentUploadMid
 router.put('/:id/ratings/:ratingId', requirePermission('drivers.rate'), documentUploadMiddleware, driverController.updateRating);
 router.delete('/:id/ratings/:ratingId', requirePermission('drivers.rate'), driverController.deleteRating);
 router.delete('/:id/ratings/:ratingId/files/:fileId', requirePermission('drivers.rate'), driverController.deleteRatingFile);
-router.get('/:id/ratings/:ratingId/download', requirePermission('drivers.view', 'drivers.rate'), driverController.downloadRatingFile);
+// Lectura: admins con drivers.view/drivers.rate, o el propio conductor (según la BD) para sus calificaciones.
+const isOwnDriverRecord = async (req, user) => String(req.params.id) === String(user.driver_id);
+router.get('/:id/ratings/:ratingId/download', requirePermissionOrConductorOwner(['drivers.view', 'drivers.rate'], isOwnDriverRecord), driverController.downloadRatingFile);
 router.post('/:id/emergency-contacts', requirePermission('drivers.manage'), driverController.createEmergencyContact);
 router.put('/:id/emergency-contacts/:contactId', requirePermission('drivers.manage'), driverController.updateEmergencyContact);
 router.delete('/:id/emergency-contacts/:contactId', requirePermission('drivers.manage'), driverController.deleteEmergencyContact);

@@ -7,7 +7,7 @@ export const auditLogController = {
       res.json({ logs, users });
     } catch (error) {
       console.error('Error consultando auditoría:', error);
-      res.status(500).json({ message: 'No se pudo consultar la bitácora', error: error.message });
+      res.status(500).json({ message: 'No se pudo consultar la bitácora' });
     }
   }
 };

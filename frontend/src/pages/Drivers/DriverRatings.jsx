@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { LuArrowLeft, LuCircleAlert, LuStar } from 'react-icons/lu';
 import { mockDrivers } from '../../data/mockData';
 import './DriverRatings.css';
 
@@ -11,8 +12,8 @@ const DriverRatings = () => {
   if (!driver) {
     return (
       <div className="driver-ratings error">
-        <div className="error-message">
-          🚫 Conductor no encontrado
+        <div className="error-message" role="alert">
+          <LuCircleAlert aria-hidden="true" /> Conductor no encontrado
           <Link to="/drivers" className="btn">
             Volver a la lista
           </Link>
@@ -85,12 +86,12 @@ const DriverRatings = () => {
     const stars = [];
     for (let i = 0; i < 5; i++) {
       stars.push(
-        <span key={i} className={`star ${i < rating ? 'filled' : 'empty'}`}>
+        <span key={i} className={`star ${i < rating ? 'filled' : 'empty'}`} aria-hidden="true">
           ★
         </span>
       );
     }
-    return stars;
+    return <span role="img" aria-label={`${rating} de 5 estrellas`}>{stars}</span>;
   };
 
   const getAverageRating = () => {
@@ -114,7 +115,7 @@ const DriverRatings = () => {
           <p className="subtitle">Historial de evaluaciones de clientes</p>
         </div>
         <Link to={`/drivers/${id}`} className="btn btn-secondary">
-          ← Volver a Conductor
+          <LuArrowLeft aria-hidden="true" /> Volver al conductor
         </Link>
       </div>
 
@@ -132,7 +133,7 @@ const DriverRatings = () => {
           {[5, 4, 3, 2, 1].map(stars => (
             <div key={stars} className="distribution-row">
               <span className="distribution-label">
-                {stars} ★
+                {stars} <LuStar aria-hidden="true" /><span className="sr-only"> estrellas</span>
               </span>
               <div className="distribution-bar-bg">
                 <div
@@ -149,15 +150,15 @@ const DriverRatings = () => {
 
         <div className="rating-stats">
           <div className="rating-stat">
-            <span className="stat-label">Excelentes (5⭐)</span>
+            <span className="stat-label">Excelentes (5 estrellas)</span>
             <p className="stat-value">{distribution[5]} calificaciones</p>
           </div>
           <div className="rating-stat">
-            <span className="stat-label">Muy Buenas (4⭐)</span>
+            <span className="stat-label">Muy buenas (4 estrellas)</span>
             <p className="stat-value">{distribution[4]} calificaciones</p>
           </div>
           <div className="rating-stat">
-            <span className="stat-label">Aceptables (3⭐)</span>
+            <span className="stat-label">Aceptables (3 estrellas)</span>
             <p className="stat-value">{distribution[3]} calificaciones</p>
           </div>
           <div className="rating-stat">
@@ -176,22 +177,28 @@ const DriverRatings = () => {
           Todas ({allRatings.length})
         </button>
         <button
+          type="button"
           className={`filter-btn ${filter === '5' ? 'active' : ''}`}
+          aria-pressed={filter === '5'}
           onClick={() => setFilter('5')}
         >
-          ⭐⭐⭐⭐⭐ ({distribution[5]})
+          5 estrellas ({distribution[5]})
         </button>
         <button
+          type="button"
           className={`filter-btn ${filter === '4' ? 'active' : ''}`}
+          aria-pressed={filter === '4'}
           onClick={() => setFilter('4')}
         >
-          ⭐⭐⭐⭐ ({distribution[4]})
+          4 estrellas ({distribution[4]})
         </button>
         <button
+          type="button"
           className={`filter-btn ${filter === '3' ? 'active' : ''}`}
+          aria-pressed={filter === '3'}
           onClick={() => setFilter('3')}
         >
-          ⭐⭐⭐ ({distribution[3]})
+          3 estrellas ({distribution[3]})
         </button>
       </div>
 
@@ -210,7 +217,7 @@ const DriverRatings = () => {
                     <div>
                       <h4>{rating.from}</h4>
                       <span className="rating-date">
-                        {new Date(rating.date).toLocaleDateString('es-CO')}
+                        {new Date(rating.date).toLocaleDateString('es-MX')}
                       </span>
                     </div>
                   </div>
@@ -224,7 +231,7 @@ const DriverRatings = () => {
           </div>
         ) : (
           <div className="empty-state">
-            <div className="empty-icon">⭐</div>
+            <div className="empty-icon" aria-hidden="true"><LuStar /></div>
             <p>No hay calificaciones con estos criterios</p>
           </div>
         )}
@@ -244,7 +251,7 @@ const DriverRatings = () => {
                   style={{
                     left: `${(index / (allRatings.length - 1)) * 100}%`,
                   }}
-                  title={`${rating.rating}⭐ - ${new Date(rating.date).toLocaleDateString('es-CO')}`}
+                  title={`${rating.rating} estrellas - ${new Date(rating.date).toLocaleDateString('es-MX')}`}
                 >
                   <div
                     className="dot"

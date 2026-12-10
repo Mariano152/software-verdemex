@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../../hooks/useDialogA11y';
 import { useConfirmDialog } from '../../../context/confirmDialogContext';
 import {
   DOCUMENT_STATUS_TIMEZONE,
@@ -20,13 +21,13 @@ const EMPTY_FORM = {
 };
 
 const DOCUMENT_TYPES = [
-  { id: 1, nombre: 'Titulo de Propiedad' },
-  { id: 2, nombre: 'Registro de Circulacion' },
+  { id: 1, nombre: 'Título de Propiedad' },
+  { id: 2, nombre: 'Registro de Circulación' },
   { id: 3, nombre: 'Seguro de Responsabilidad Civil' },
-  { id: 4, nombre: 'Inspeccion Tecnica' },
-  { id: 5, nombre: 'Permiso de Circulacion' },
-  { id: 6, nombre: 'Placas de Identificacion' },
-  { id: 7, nombre: 'Verificacion Vehicular' },
+  { id: 4, nombre: 'Inspección Técnica' },
+  { id: 5, nombre: 'Permiso de Circulación' },
+  { id: 6, nombre: 'Placas de Identificación' },
+  { id: 7, nombre: 'Verificación Vehicular' },
   { id: 8, nombre: 'Otros Documentos' }
 ];
 
@@ -109,6 +110,7 @@ export default function DocumentModal({
   const [internalMode, setInternalMode] = useState(mode);
   const [errorMessage, setErrorMessage] = useState('');
   const [hasNoExpiry, setHasNoExpiry] = useState(false);
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -151,6 +153,8 @@ export default function DocumentModal({
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [internalMode, document?.id]);
 
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
+
   const isViewMode = !isNew && internalMode === 'view';
   const timing = getDocumentTimingInput(hasNoExpiry ? '__NO_APLICA__' : formData.vigencia, hasNoExpiry ? 'no_aplica' : formData.estatus, DOCUMENT_STATUS_TIMEZONE);
   const derivedStatusLabel = timing.label;
@@ -158,7 +162,7 @@ export default function DocumentModal({
   const summaryCards = useMemo(() => ([
     { label: 'Tipo', value: getDocumentTypeLabel(document || formData) },
     {
-      label: 'Ambito',
+      label: 'Ámbito',
       value: AMBITO_OPTIONS.find((option) => option.value === (document?.ambito || formData.ambito))?.label || 'Sin definir'
     },
     {
@@ -404,7 +408,14 @@ export default function DocumentModal({
           <span>{state.status === 'done' ? 'Completado' : state.status === 'error' ? 'Error' : 'Descargando'}</span>
           <span>{state.progress}%</span>
         </div>
-        <div className='document-download-track'>
+        <div
+          className='document-download-track'
+          role='progressbar'
+          aria-label={`Descarga de ${fileInfo.nombre_original || 'archivo'}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Number(state.progress) || 0}
+        >
           <div className='document-download-bar' style={{ width: `${state.progress}%` }} />
         </div>
         <div className='document-download-eta'>{state.eta}</div>
@@ -416,7 +427,7 @@ export default function DocumentModal({
     <div
       ref={overlayRef}
       className='document-modal-overlay'
-      onClick={onClose}
+      role='presentation'
       onDragOver={(event) => {
         if (isViewMode) return;
         event.preventDefault();
@@ -430,11 +441,11 @@ export default function DocumentModal({
         addFiles(Array.from(event.dataTransfer.files || []));
       }}
     >
-      <div ref={modalRef} className='document-modal-shell' onClick={(event) => event.stopPropagation()}>
+      <div ref={modalRef} className='document-modal-shell' role='dialog' aria-modal='true' aria-labelledby={titleId} tabIndex={-1}>
         <div className='document-modal-header'>
           <div>
-            <h3>{isNew ? 'Nuevo documento' : isViewMode ? 'Detalle del documento' : 'Editar documento'}</h3>
-            <p>Vehiculo {vehicleId}</p>
+            <h3 id={titleId}>{isNew ? 'Nuevo documento' : isViewMode ? 'Detalle del documento' : 'Editar documento'}</h3>
+            <p>Vehículo {vehicleId}</p>
           </div>
           <button type='button' className='document-close-btn' onClick={onClose}>Cerrar</button>
         </div>
@@ -450,7 +461,7 @@ export default function DocumentModal({
 
         {errorMessage && (
           <div className='document-files-block' style={{ marginTop: '0', paddingTop: '0', borderTop: 'none' }}>
-            <div className='document-file-card' style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
+            <div className='document-file-card' role='alert' style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
               <strong style={{ color: '#991b1b' }}>Error</strong>
               <span style={{ color: '#7f1d1d', marginTop: '6px', display: 'block' }}>{errorMessage}</span>
             </div>
@@ -473,7 +484,7 @@ export default function DocumentModal({
           </label>
 
           <label>
-            <span>Ambito</span>
+            <span>Ámbito</span>
             <select
               value={formData.ambito}
               onChange={(event) => handleChange('ambito', event.target.value)}
@@ -587,12 +598,12 @@ export default function DocumentModal({
 
         {!isViewMode && (
           <div className={`document-files-block document-upload-area ${isDragging ? 'dragging' : ''}`}>
-            <label className='document-upload-label'>
-              <input type='file' multiple name='documento' onChange={handleFileInputChange} hidden />
+            <label htmlFor="document-modal-documento" className='document-upload-label'>
+              <input id="document-modal-documento" type='file' multiple name='documento' onChange={handleFileInputChange} className='sr-only' />
               <div className='document-upload-copy'>
                 <span className='document-upload-icon'>Adjuntar archivos</span>
-                <strong>Arrastra archivos aqui o haz clic para seleccionarlos</strong>
-                <span>PDF, imagenes o documentos relacionados con este registro</span>
+                <strong>Arrastra archivos aquí o haz clic para seleccionarlos</strong>
+                <span>PDF, imágenes o documentos relacionados con este registro</span>
               </div>
             </label>
           </div>

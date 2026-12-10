@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LuArrowLeft } from 'react-icons/lu';
+import { PageHeader, PageState } from '../../components/PageState/PageState';
 import { fetchRoutes } from '../Orders/routeApi';
 import './Reports.css';
 
@@ -17,11 +19,11 @@ const formatStatus = (status) => {
 const getStatusColor = (status) => {
   switch (status) {
     case 'programada':
-      return '#f59e0b';
+      return '#b45309';
     case 'en_proceso':
       return '#2d7a3e';
     case 'entregada':
-      return '#10b981';
+      return '#1f6b29';
     case 'cancelada':
       return '#6b7280';
     default:
@@ -59,53 +61,61 @@ const OrderReports = () => {
 
   return (
     <div className="report-page">
-      <div className="report-header">
-        <div>
-          <h1>Reporte de Rutas</h1>
-          <p className="subtitle">Analisis de entregas, asignaciones y valor monetario</p>
-        </div>
-        <Link to="/analytics" className="btn btn-secondary">
-          Volver a Analytics
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Reportes"
+        title="Reporte de rutas"
+        caption="Análisis de entregas, asignaciones y valor monetario."
+        actions={(
+          <Link to="/analytics" className="btn btn-outline">
+            <LuArrowLeft aria-hidden="true" />
+            Volver a Análisis
+          </Link>
+        )}
+      />
 
       <div className="report-stats">
         <div className="stat-box">
-          <span className="stat-label">Total Rutas</span>
-          <p className="stat-value">{totalRoutes}</p>
+          <span className="stat-label">Total de rutas</span>
+          <p className="stat-value vx-num">{totalRoutes.toLocaleString('es-MX')}</p>
         </div>
         <div className="stat-box">
           <span className="stat-label">Entregadas</span>
-          <p className="stat-value">{deliveredRoutes}</p>
+          <p className="stat-value vx-num">{deliveredRoutes.toLocaleString('es-MX')}</p>
         </div>
         <div className="stat-box">
-          <span className="stat-label">Valor Total</span>
-          <p className="stat-value">${(totalRevenue / 1000000).toFixed(1)}M</p>
+          <span className="stat-label">Valor total</span>
+          <p className="stat-value vx-num" title={totalRevenue.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}>
+            {totalRevenue.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', notation: 'compact', maximumFractionDigits: 1 })}
+          </p>
         </div>
         <div className="stat-box">
-          <span className="stat-label">Valor Promedio</span>
-          <p className="stat-value">${(averageValue / 1000).toFixed(0)}k</p>
+          <span className="stat-label">Valor promedio</span>
+          <p className="stat-value vx-num" title={averageValue.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}>
+            {averageValue.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', notation: 'compact', maximumFractionDigits: 1 })}
+          </p>
         </div>
       </div>
 
-      <div className="report-table-container">
+      <div className="report-table-container table-scroll" tabIndex={0} role="region" aria-label="Reporte de órdenes">
         {loading ? (
-          <p>Cargando rutas...</p>
+          <p role="status" className="report-loading">Cargando rutas…</p>
         ) : error ? (
-          <p>Error: {error}</p>
+          <PageState variant="error" title="No pudimos cargar el reporte" text={error} />
+        ) : routes.length === 0 ? (
+          <PageState title="Sin rutas para reportar" text="Cuando registres rutas aparecerán aquí." />
         ) : (
           <table className="report-table">
             <thead>
               <tr>
-                <th>Ruta</th>
-                <th>Conductor</th>
-                <th>Vehiculo</th>
-                <th>Origen</th>
-                <th>Destino</th>
-                <th>Estatus</th>
-                <th>m3</th>
-                <th>Valor</th>
-                <th>Entrega</th>
+                <th scope="col">Ruta</th>
+                <th scope="col">Conductor</th>
+                <th scope="col">Vehículo</th>
+                <th scope="col">Origen</th>
+                <th scope="col">Destino</th>
+                <th scope="col">Estatus</th>
+                <th scope="col" className="vx-num-cell">m³</th>
+                <th scope="col" className="vx-num-cell">Valor</th>
+                <th scope="col">Entrega</th>
               </tr>
             </thead>
             <tbody>
@@ -121,9 +131,9 @@ const OrderReports = () => {
                       {formatStatus(route.estatus)}
                     </span>
                   </td>
-                  <td>{Number(route.metros_cubicos_enviados || 0).toLocaleString()}</td>
-                  <td>${Number(route.valor_monetario || 0).toLocaleString()}</td>
-                  <td>{route.fecha_entrega ? new Date(route.fecha_entrega).toLocaleDateString('es-MX') : '-'}</td>
+                  <td className="vx-num-cell">{Number(route.metros_cubicos_enviados || 0).toLocaleString('es-MX')}</td>
+                  <td className="vx-num-cell">{Number(route.valor_monetario || 0).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</td>
+                  <td className="vx-num">{route.fecha_entrega ? new Date(route.fecha_entrega).toLocaleDateString('es-MX') : '-'}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,7 +1,7 @@
 const clean = (value) => String(value || '').trim();
 
 export const getVehicleIdentifier = (vehicle) => (
-  clean(vehicle?.numero_economico) || clean(vehicle?.placa) || 'Sin numero economico'
+  clean(vehicle?.numero_economico) || clean(vehicle?.placa) || 'Sin número económico'
 );
 
 export const getVehicleSecondaryLabel = (vehicle) => (
@@ -11,7 +11,7 @@ export const getVehicleSecondaryLabel = (vehicle) => (
 );
 
 export const getVehicleDescriptionLabel = (vehicle) => (
-  clean(vehicle?.descripcion) || clean(vehicle?.propietario_nombre) || 'Sin descripcion'
+  clean(vehicle?.descripcion) || clean(vehicle?.propietario_nombre) || 'Sin descripción'
 );
 
 export const getVehicleSelectorLabel = (vehicle) => (

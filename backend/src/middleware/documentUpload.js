@@ -1,13 +1,26 @@
 import multer from 'multer';
+import { isAllowedDocumentFile } from '../utils/fileTypes.js';
 
 // Usar memory storage en lugar de disk storage
 const storage = multer.memoryStorage();
 
+export const MAX_DOCUMENT_SIZE_MB = 25;
+
+// Los modulos (gasolina, mantenimiento, conductores, etc.) aceptan documentos y
+// evidencias comunes (PDF, imagenes, Office, XML de CFDI, comprimidos). Se usa
+// una lista permitida por extension + MIME (ver utils/fileTypes.js), lo que
+// bloquea HTML, SVG, scripts y ejecutables.
 const fileFilter = (req, file, cb) => {
-  // El nuevo modulo global de gasolina necesita aceptar cualquier documento
-  // o evidencia adjunta que el proveedor entregue.
   if (!file) {
-    cb(new Error('Archivo invalido'), false);
+    cb(Object.assign(new Error('Archivo inválido.'), { isUploadValidationError: true }), false);
+    return;
+  }
+
+  if (!isAllowedDocumentFile(file)) {
+    cb(Object.assign(
+      new Error('Tipo de archivo no permitido. Sube PDF, imágenes, documentos de Office, XML, CSV, TXT o ZIP.'),
+      { isUploadValidationError: true }
+    ), false);
     return;
   }
 
@@ -19,23 +32,20 @@ const uploadDocuments = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 500 * 1024 * 1024, // 500MB max
+    fileSize: MAX_DOCUMENT_SIZE_MB * 1024 * 1024, // 25MB max por archivo
     files: 5 // Max 5 documentos por request
   }
 });
 
-// Middleware para documentos individuales
+// Middleware para documentos individuales. Los errores (tamaño, tipo) se
+// delegan al errorHandler global, que responde 413/400 con mensaje en español.
 export const documentUploadMiddleware = (req, res, next) => {
-  console.error('❌❌❌ [MULTER] Middleware invocado para', { method: req.method, path: req.path, contentType: req.headers['content-type'] });
   uploadDocuments.array('documento', 5)(req, res, (err) => {
     if (err) {
-      console.error('❌ [MULTER] Error:', err.message);
-      return res.status(400).json({ message: 'Error cargando archivos', error: err.message });
+      return next(err);
     }
-    console.error('✅✅✅ [MULTER] Archivos procesados:', { numFiles: req.files?.length || 0, files: req.files?.map(f => ({ name: f.originalname, size: f.size, mimetype: f.mimetype })) || [] });
     next();
   });
 };
 
 export default documentUploadMiddleware;
-

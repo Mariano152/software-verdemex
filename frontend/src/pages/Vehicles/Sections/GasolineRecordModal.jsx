@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../../hooks/useDialogA11y';
 import { FUEL_TYPE_OPTIONS, getFuelTypeLabel, normalizeFuelType } from '../../../constants/fuelTypes';
 import { getVehicleSelectorLabel } from '../../../utils/vehicleLabels';
 import '../../Gasoline/GlobalGasolineRecordModal.css';
@@ -187,6 +188,7 @@ export default function GasolineRecordModal({
   const [existingFiles, setExistingFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [validationMessage, setValidationMessage] = useState('');
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -238,6 +240,8 @@ export default function GasolineRecordModal({
   }, [inventoryRecords, isOpen, isNew, record, vehicle]);
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [mode, record?.id]);
+
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
 
   const isViewMode = mode === 'view';
   const selectedPipa = useMemo(() => (
@@ -325,7 +329,7 @@ export default function GasolineRecordModal({
       return getVehicleSelectorLabel(vehicle);
     }
 
-    return `Vehiculo ${vehicleId}`;
+    return `Vehículo ${vehicleId}`;
   }, [vehicle, vehicleId]);
 
   if (!isOpen) return null;
@@ -474,12 +478,12 @@ export default function GasolineRecordModal({
     }
 
     if (!String(formData.placa_snapshot || '').trim()) {
-      setValidationMessage('La placa del vehiculo es obligatoria.');
+      setValidationMessage('La placa del vehículo es obligatoria.');
       return;
     }
 
     if (!String(formData.numero_economico_snapshot || '').trim()) {
-      setValidationMessage('El numero economico del vehiculo es obligatorio.');
+      setValidationMessage('El número económico del vehículo es obligatorio.');
       return;
     }
 
@@ -535,11 +539,11 @@ export default function GasolineRecordModal({
   };
 
   return (
-    <div ref={overlayRef} className='maintenance-modal-overlay' onClick={onClose}>
-      <div ref={modalRef} className='maintenance-modal global-gasoline-modal' onClick={(event) => event.stopPropagation()}>
+    <div ref={overlayRef} className='maintenance-modal-overlay' role='presentation'>
+      <div ref={modalRef} className='maintenance-modal global-gasoline-modal' role='dialog' aria-modal='true' aria-labelledby={titleId} tabIndex={-1}>
         <div className='maintenance-modal-header'>
           <div>
-            <h3>
+            <h3 id={titleId}>
               {isNew ? 'Nueva carga de diesel' : isViewMode ? 'Detalle de la carga' : 'Editar carga de diesel'}
             </h3>
             <p>{vehicleLabel}</p>
@@ -615,7 +619,7 @@ export default function GasolineRecordModal({
           </label>
 
           <label>
-            <span>Numero economico</span>
+            <span>Número económico</span>
             <input value={formData.numero_economico_snapshot} readOnly />
           </label>
 
@@ -644,7 +648,7 @@ export default function GasolineRecordModal({
           <label>
             <span>Litros</span>
             <input type='number' min='0.01' max={tankCapacity || undefined} step='0.01' value={formData.litros} onChange={(event) => handleChange('litros', event.target.value)} readOnly={isViewMode} />
-            {tankCapacity ? <small>Capacidad maxima configurada: {tankCapacity.toLocaleString('es-MX')} L</small> : null}
+            {tankCapacity ? <small>Capacidad máxima configurada: {tankCapacity.toLocaleString('es-MX')} L</small> : null}
           </label>
 
           <label>
@@ -669,7 +673,7 @@ export default function GasolineRecordModal({
             <p>
               {formData.primera_carga
                 ? 'Modo manual activado para kilometraje anterior.'
-                : 'Por defecto se toma el kilometraje actual de la carga anterior del vehiculo.'}
+                : 'Por defecto se toma el kilometraje actual de la carga anterior del vehículo.'}
             </p>
           </div>
 
@@ -696,7 +700,7 @@ export default function GasolineRecordModal({
         </div>
 
         {validationMessage && (
-          <div className='global-gasoline-validation'>
+          <div className='global-gasoline-validation' role='alert'>
             {validationMessage}
           </div>
         )}

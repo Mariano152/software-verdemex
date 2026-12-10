@@ -198,3 +198,68 @@
   background: #f8faf5;
   cursor: default;
 }
+
+/* P6d · Usuarios: tabla convertida en tarjetas por debajo de 768px. */
+.users-page > .vx-page-header {
+  margin-bottom: 0;
+}
+
+.users-page table.vx-card-table td {
+  padding: var(--space-2) 0;
+  border-bottom: 1px dashed var(--color-gray);
+}
+
+.users-page table.vx-card-table td.vx-card-table__lead {
+  padding-top: 0;
+}
+
+.users-page table.vx-card-table td:last-child {
+  border-bottom: 0;
+}
+
+.users-page table.vx-card-table td.vx-card-table__actions {
+  padding-bottom: 0;
+}
+
+.users-page .user-actions {
+  flex-direction: row;
+  gap: var(--space-2);
+}
+
+.users-page .user-actions .btn {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.users-page .role-badge {
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .users-page table.vx-card-table td,
+  .users-page table.vx-card-table td.vx-card-table__lead,
+  .users-page table.vx-card-table td.vx-card-table__actions {
+    padding: 1.35rem 1.2rem;
+    border-bottom: 1px solid var(--color-gray-light);
+  }
+
+  .users-page table.vx-card-table tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .users-page table.vx-card-table {
+    min-width: 860px;
+  }
+
+  .users-page .user-actions .btn {
+    flex: 0 0 auto;
+    min-width: 104px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .users-page table.vx-card-table {
+    min-width: 0;
+  }
+}

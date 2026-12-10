@@ -1,12 +1,13 @@
 import express from 'express';
 import { authController } from '../controllers/authController.js';
-import { requireRole, verifyToken } from '../middleware/auth.js';
+import { requireConductor, verifyToken } from '../middleware/auth.js';
+import { loginAccountLimiter, loginIpLimiter, loginLimiter } from '../middleware/rateLimiters.js';
 
 const router = express.Router();
 
 /**
  * POST /api/auth/register
- * Crear nueva cuenta
+ * Deshabilitado (403). Las cuentas solo se crean desde POST /api/users (users.manage).
  */
 router.post('/register', authController.register);
 
@@ -14,7 +15,7 @@ router.post('/register', authController.register);
  * POST /api/auth/login
  * Iniciar sesión
  */
-router.post('/login', authController.login);
+router.post('/login', loginIpLimiter, loginLimiter, loginAccountLimiter, authController.login);
 
 /**
  * POST /api/auth/logout
@@ -28,7 +29,13 @@ router.post('/logout', verifyToken, authController.logout);
  */
 router.get('/me', verifyToken, authController.getProfile);
 
-router.get('/driver-profile', verifyToken, requireRole('conductor'), authController.getDriverProfile);
+router.get('/driver-profile', verifyToken, requireConductor, authController.getDriverProfile);
+
+/**
+ * POST /api/auth/download-token
+ * Token corto (15 min) solo para descargas por URL (?downloadToken=).
+ */
+router.post('/download-token', verifyToken, authController.createDownloadToken);
 
 /**
  * POST /api/auth/verify

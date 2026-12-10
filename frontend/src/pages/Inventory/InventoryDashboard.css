@@ -49,6 +49,41 @@
   transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
 }
 
+/* Tarjeta con enlace estirado: el botón del nombre cubre la tarjeta con ::after y
+   las acciones quedan por encima (z-index) para seguir siendo clicables. */
+.inventory-pipa-card-clickable {
+  position: relative;
+}
+
+.inventory-pipa-card-link {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: inherit;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+}
+
+.inventory-pipa-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+}
+
+.inventory-pipa-card-clickable .maintenance-record-actions {
+  position: relative;
+  z-index: 1;
+}
+
+.inventory-pipa-card-clickable:focus-within:has(.inventory-pipa-card-link:focus-visible) {
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
+}
+
 .inventory-pipa-card-clickable:hover {
   transform: translateY(-2px);
   border-color: #b8d8bf;

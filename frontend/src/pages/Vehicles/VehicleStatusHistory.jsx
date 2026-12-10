@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { LuArrowLeft, LuHistory } from 'react-icons/lu';
+import { PageSkeleton, PageState } from '../../components/PageState/PageState';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import './VehicleStatusHistory.css';
 
 const formatDateTime = (value) => {
@@ -145,12 +147,12 @@ const getModuleLabel = (moduleName) => {
 
 const getModuleColor = (moduleName) => {
   switch (moduleName) {
-    case 'documentos': return '#2d7a3e';
-    case 'mantenimiento': return '#d97706';
-    case 'gasolina': return '#2563eb';
-    case 'parametros': return '#0f766e';
-    case 'fotos': return '#7aa53e';
-    default: return '#34495e';
+    case 'documentos': return 'var(--color-primary-strong)';
+    case 'mantenimiento': return 'var(--color-warning-text)';
+    case 'gasolina': return 'var(--color-primary-dark)';
+    case 'parametros': return 'var(--color-text)';
+    case 'fotos': return 'var(--color-success-text)';
+    default: return 'var(--color-text-light)';
   }
 };
 
@@ -262,9 +264,7 @@ export default function VehicleStatusHistory() {
   if (loading) {
     return (
       <div className='vehicle-status-history'>
-        <div className='card'>
-          <div className='card-header'>Cargando historial...</div>
-        </div>
+        <PageSkeleton tiles={0} panels={0} rows={5} label='Cargando historial…' />
       </div>
     );
   }
@@ -272,13 +272,18 @@ export default function VehicleStatusHistory() {
   if (error) {
     return (
       <div className='vehicle-status-history'>
-        <div className='page-header'>
-          <button className='btn btn-outline' onClick={() => navigate(`/vehicles/${id}/edit`)}>Volver</button>
-        </div>
-        <div className='card'>
-          <div className='card-header'>Error</div>
-          <div className='history-empty-state'>{error}</div>
-        </div>
+        <PageState
+          variant='error'
+          boxed
+          title='No pudimos cargar el historial'
+          text={error}
+          action={(
+            <>
+              <button type='button' className='btn btn-outline' onClick={() => navigate(`/vehicles/${id}/edit`)}>Volver al vehículo</button>
+              <button type='button' className='btn btn-primary' onClick={() => window.location.reload()}>Reintentar</button>
+            </>
+          )}
+        />
       </div>
     );
   }
@@ -286,7 +291,7 @@ export default function VehicleStatusHistory() {
   return (
     <div className='vehicle-status-history'>
       <div className='page-header'>
-        <button className='btn btn-outline' onClick={() => navigate(`/vehicles/${id}/edit`)}>Volver</button>
+        <button type='button' className='btn btn-outline' onClick={() => navigate(`/vehicles/${id}/edit`)}><LuArrowLeft aria-hidden='true' /> Volver</button>
         <div>
           <h1>Historial del vehículo</h1>
           <p className='subtitle'>Vehículo: {vehicle?.placa || id}</p>
@@ -297,18 +302,22 @@ export default function VehicleStatusHistory() {
         <div className='card-header'>Cambios registrados</div>
 
         {history.length === 0 ? (
-          <div className='history-empty-state'>
-            Aún no hay cambios registrados para este vehículo.
-          </div>
+          <PageState
+            icon={LuHistory}
+            title='Sin cambios registrados'
+            text='Aún no hay cambios registrados para este vehículo. Cada alta, edición o eliminación aparecerá aquí.'
+            action={<button type='button' className='btn btn-outline' onClick={() => navigate(`/vehicles/${id}/edit`)}>Ir al vehículo</button>}
+          />
         ) : (
           <div className='timeline'>
             {history.map((entry) => (
-              <div
+              <Link
                 key={entry.id}
+                to={buildHistoryTarget(id, entry)}
                 className='timeline-item timeline-item-clickable'
-                onClick={() => navigate(buildHistoryTarget(id, entry))}
               >
                 <div
+                  aria-hidden='true'
                   className='timeline-marker'
                   style={{ backgroundColor: getModuleColor(entry.modulo), color: getModuleColor(entry.modulo) }}
                 />
@@ -330,7 +339,7 @@ export default function VehicleStatusHistory() {
                       : <p>Haz clic para ir a la sección relacionada.</p>}
                   </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}

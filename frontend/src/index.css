@@ -5,7 +5,11 @@
 }
 
 :root {
+  /* Marca. --color-primary (#43b02a) solo para rellenos, gráficas y formas decorativas:
+     como texto sobre blanco no alcanza AA (2.8:1). Para texto, enlaces y botones usa
+     --color-primary-strong (5.4:1 sobre blanco). */
   --color-primary: #43b02a;
+  --color-primary-strong: #2b7a1e;
   --color-primary-dark: #1a4d26;
   --color-primary-light: #a4d65e;
   --color-accent: #97d700;
@@ -17,26 +21,60 @@
   --color-gray-light: #eef4eb;
   --color-dark-gray: #647067;
   --color-text: #203126;
-  --color-text-light: #667464;
+  --color-text-light: #5d6b5c;
   --color-text-dark: #18301e;
   --color-background: #f8fbf6;
   --color-surface: #ffffff;
   --color-surface-muted: #f6faf3;
   --color-border: rgba(26, 77, 38, 0.1);
+  /* Borde de campos y controles: 3.4:1 sobre blanco y 3.2:1 sobre --color-surface-muted (WCAG 1.4.11). */
+  --color-border-strong: #7f8f7c;
 
   --color-success: #2f8f3a;
   --color-success-light: #8ed393;
+  --color-success-text: #1f6b29;
   --color-warning: #d97706;
+  --color-warning-text: #b45309;
   --color-danger: #c24132;
+  --color-danger-text: #a4382a;
   --color-error: #c24132;
   --color-info: #2563eb;
+  --color-info-text: #1d4ed8;
 
   --shadow-sm: 0 8px 18px rgba(22, 40, 24, 0.05);
   --shadow-md: 0 16px 36px rgba(22, 40, 24, 0.08);
   --shadow-lg: 0 22px 56px rgba(22, 40, 24, 0.12);
 
-  --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-  --font-mono: 'Courier New', monospace;
+  --font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+
+  /* Escala tipográfica */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-h3: clamp(1.1rem, 1.04rem + 0.3vw, 1.25rem);
+  --text-h2: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  --text-h1: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  --leading-tight: 1.2;
+  --leading-body: 1.6;
+
+  /* Espaciado (base 4px) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  /* Foco y movimiento */
+  --focus-ring: 0 0 0 3px rgba(43, 122, 30, 0.35);
+  --focus-outline: 2px solid var(--color-primary-strong);
+  --transition-fast: 150ms ease-out;
+  --transition-base: 220ms ease-out;
 
   --radius-sm: 10px;
   --radius-md: 16px;
@@ -56,6 +94,7 @@ body {
     radial-gradient(circle at top right, rgba(151, 215, 0, 0.08), transparent 24%),
     linear-gradient(180deg, #f4f8f1 0%, #eef4eb 100%);
   line-height: 1.6;
+  font-size: var(--text-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -66,22 +105,31 @@ body {
   flex-direction: column;
 }
 
+/* Las imágenes y videos nunca desbordan su contenedor en pantallas chicas. */
+img,
+video {
+  max-width: 100%;
+}
+
 h1 {
-  font-size: 2rem;
+  font-size: var(--text-h1);
+  line-height: var(--leading-tight);
   font-weight: 800;
   margin-bottom: 1rem;
   color: var(--color-primary-dark);
 }
 
 h2 {
-  font-size: 1.5rem;
+  font-size: var(--text-h2);
+  line-height: var(--leading-tight);
   font-weight: 800;
   margin-bottom: 0.8rem;
   color: var(--color-primary-dark);
 }
 
 h3 {
-  font-size: 1.2rem;
+  font-size: var(--text-h3);
+  line-height: 1.3;
   font-weight: 700;
   margin-bottom: 0.6rem;
   color: var(--color-primary-dark);
@@ -92,13 +140,36 @@ p {
 }
 
 a {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   text-decoration: none;
-  transition: color 0.25s ease;
+  transition: color var(--transition-fast);
 }
 
 a:hover {
-  color: #2e8b20;
+  color: var(--color-primary-dark);
+}
+
+/* Foco visible y consistente para teclado en toda la app */
+:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+::selection {
+  background: var(--color-accent-light);
+  color: var(--color-text-dark);
 }
 
 .btn {
@@ -111,22 +182,38 @@ a:hover {
   border-radius: 12px;
   font-size: 0.95rem;
   font-weight: 700;
+  line-height: 1.3;
   cursor: pointer;
-  transition: all 0.22s ease;
+  transition:
+    background var(--transition-base),
+    background-color var(--transition-base),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-base),
+    transform var(--transition-fast);
   font-family: var(--font-family);
   text-decoration: none;
   text-align: center;
-  white-space: nowrap;
+  /* En teléfono el texto largo de un botón se parte en dos líneas en lugar de desbordar. */
+  white-space: normal;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .btn {
+    white-space: nowrap;
+  }
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--color-primary) 0%, #379723 100%);
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
   color: var(--color-white);
   box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover {
-  background: linear-gradient(135deg, #379723 0%, #2f861d 100%);
+  background: linear-gradient(135deg, var(--color-primary-dark) 0%, var(--color-primary-dark) 100%);
+  color: var(--color-white);
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
@@ -149,8 +236,8 @@ a:hover {
 
 .btn-outline {
   background-color: rgba(255, 255, 255, 0.95);
-  color: var(--color-primary);
-  border: 1px solid rgba(67, 176, 42, 0.24);
+  color: var(--color-primary-strong);
+  border: 1px solid rgba(43, 122, 30, 0.32);
 }
 
 .btn-outline:hover {
@@ -164,7 +251,8 @@ a:hover {
 }
 
 .btn-danger:hover {
-  background-color: #a9382b;
+  background-color: var(--color-danger-text);
+  color: var(--color-white);
   box-shadow: var(--shadow-md);
 }
 
@@ -193,17 +281,24 @@ select {
   border: 1px solid var(--color-border);
   border-radius: 12px;
   width: 100%;
-  transition: border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
   background: rgba(255, 255, 255, 0.92);
   color: var(--color-text);
 }
 
+/* Los campos muestran su foco con borde fuerte + anillo (reemplazo del outline). */
 input:focus,
 textarea:focus,
 select:focus {
   outline: none;
-  border-color: rgba(67, 176, 42, 0.48);
-  box-shadow: 0 0 0 4px rgba(67, 176, 42, 0.12);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-text-light);
+  opacity: 1;
 }
 
 textarea {
@@ -264,11 +359,11 @@ tbody tr:last-child td {
 
 .card {
   background-color: var(--color-surface);
-  border-radius: 18px;
-  padding: 1.5rem;
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--color-border);
-  transition: all 0.22s ease;
+  transition: box-shadow var(--transition-base), transform var(--transition-base);
 }
 
 .card:hover {
@@ -290,6 +385,7 @@ tbody tr:last-child td {
 }
 
 .card-footer {
+  flex-wrap: wrap;
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--color-border);
@@ -313,7 +409,7 @@ tbody tr:last-child td {
 .badge-success {
   background-color: #e9f7ea;
   border-color: #bfdcbc;
-  color: #1f6b29;
+  color: var(--color-success-text);
 }
 
 .badge-warning {
@@ -325,13 +421,13 @@ tbody tr:last-child td {
 .badge-danger {
   background-color: #fdeaea;
   border-color: #f3c0ba;
-  color: #a4382a;
+  color: var(--color-danger-text);
 }
 
 .badge-info {
   background-color: #e8f0ff;
   border-color: #bfd2ff;
-  color: #2554c7;
+  color: var(--color-info-text);
 }
 
 .badge-primary {
@@ -341,34 +437,84 @@ tbody tr:last-child td {
 }
 
 .alert {
-  padding: 1rem;
-  border-radius: 12px;
-  margin-bottom: 1rem;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-4);
   border-left: 4px solid;
+  font-size: 0.95rem;
+  line-height: 1.5;
 }
 
+/* El borde conserva el color de estado; el texto usa la variante oscura (AA). */
 .alert-success {
   background-color: rgba(47, 143, 58, 0.1);
-  color: var(--color-success);
+  color: var(--color-success-text);
   border-color: var(--color-success);
 }
 
 .alert-warning {
-  background-color: rgba(217, 119, 6, 0.12);
-  color: var(--color-warning);
+  background-color: rgba(217, 119, 6, 0.08);
+  color: var(--color-warning-text);
   border-color: var(--color-warning);
 }
 
 .alert-danger {
   background-color: rgba(194, 65, 50, 0.1);
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   border-color: var(--color-danger);
 }
 
 .alert-info {
   background-color: rgba(37, 99, 235, 0.1);
-  color: var(--color-info);
+  color: var(--color-info-text);
   border-color: var(--color-info);
+}
+
+/* Contenedor reutilizable para tablas anchas: scroll horizontal dentro de la tarjeta
+   (nunca de toda la página) con una sombra en el borde que indica que hay más columnas. */
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+  border-radius: var(--radius-md);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary-light) transparent;
+}
+
+/* Sombras de scroll con especificidad 0 (:where) y propiedades longhand: si un contenedor define su
+   propio fondo, ese fondo gana siempre, sin depender del orden de carga de las hojas de estilo. */
+:where(.table-scroll) {
+  background-color: var(--color-surface);
+  background-image:
+    linear-gradient(90deg, var(--color-surface) 30%, rgba(255, 255, 255, 0)),
+    linear-gradient(270deg, var(--color-surface) 30%, rgba(255, 255, 255, 0)),
+    radial-gradient(farthest-side at 0 50%, rgba(26, 77, 38, 0.18), transparent),
+    radial-gradient(farthest-side at 100% 50%, rgba(26, 77, 38, 0.18), transparent);
+  background-position: left center, right center, left center, right center;
+  background-size: 32px 100%, 32px 100%, 12px 100%, 12px 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.table-scroll:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+/* En pantallas chicas la tabla conserva un ancho legible y se desplaza dentro del contenedor.
+   :where() deja la especificidad mínima para que el min-width propio de cada página gane. */
+:where(.table-scroll) > table {
+  min-width: 640px;
+  /* Transparente para que se vean las sombras de desplazamiento del contenedor. */
+  background-color: transparent;
+}
+
+@media (min-width: 1024px) {
+  :where(.table-scroll) > table {
+    min-width: 0;
+  }
 }
 
 .container {
@@ -418,7 +564,7 @@ tbody tr:last-child td {
   width: 20px;
   height: 20px;
   border: 3px solid rgba(67, 176, 42, 0.16);
-  border-top-color: var(--color-primary);
+  border-top-color: var(--color-primary-strong);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -429,15 +575,266 @@ tbody tr:last-child td {
   }
 }
 
+/* Utilidad para ocultar texto visualmente sin ocultarlo a lectores de pantalla */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ============================================
+   PRIMITIVAS DE PÁGINA (encabezado, estados, skeleton)
+   Prefijo vx- para no chocar con las clases heredadas de cada página.
+   ============================================ */
+
+.vx-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.vx-page-header__text {
+  min-width: 0;
+}
+
+.vx-page-header__eyebrow {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--color-primary-strong);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vx-page-header h1 {
+  margin: 0 0 var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.vx-page-header__caption {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--color-text-light);
+  font-size: var(--text-sm);
+}
+
+.vx-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.vx-page-header__actions > .btn,
+.vx-page-header__actions > a.btn {
+  flex: 1 1 auto;
+}
+
+@media (min-width: 640px) {
+  .vx-page-header {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  .vx-page-header__caption {
+    font-size: var(--text-base);
+  }
+
+  .vx-page-header__actions {
+    flex-shrink: 0;
+    justify-content: flex-end;
+  }
+
+  .vx-page-header__actions > .btn,
+  .vx-page-header__actions > a.btn {
+    flex: 0 0 auto;
+  }
+}
+
+.vx-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Estados vacíos y de error: icono, título, texto y una acción */
+.vx-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4);
+  color: var(--color-text-light);
+  text-align: center;
+}
+
+.vx-state--boxed {
+  border: 1px dashed var(--color-gray);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.vx-state__icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--color-gray-light);
+  color: var(--color-primary-strong);
+  font-size: 1.5rem;
+}
+
+.vx-state--error .vx-state__icon {
+  background: rgba(194, 65, 50, 0.1);
+  color: var(--color-danger-text);
+}
+
+.vx-state__title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.vx-state__text {
+  max-width: 52ch;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.vx-state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+/* Skeleton de carga */
+.vx-skeleton-group {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.vx-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-4);
+}
+
+.vx-skeleton {
+  display: block;
+  height: 14px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--color-gray-light) 25%, var(--color-surface-muted) 40%, var(--color-gray-light) 60%);
+  background-size: 300% 100%;
+  animation: vx-shimmer 1.4s ease-in-out infinite;
+}
+
+.vx-skeleton--tile {
+  height: 112px;
+  border-radius: var(--radius-md);
+}
+
+.vx-skeleton--panel {
+  height: 240px;
+  border-radius: var(--radius-md);
+}
+
+.vx-skeleton--row {
+  height: 44px;
+}
+
+@keyframes vx-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+/* Formularios: marca de obligatorio, ayuda y error en línea */
+.vx-required {
+  margin-left: 0.15em;
+  color: var(--color-danger-text);
+  font-weight: 800;
+}
+
+.vx-form-note {
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-light);
+  font-size: var(--text-sm);
+}
+
+.vx-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--color-danger);
+  background-color: var(--color-surface);
+}
+
+input[aria-invalid='true']:focus,
+select[aria-invalid='true']:focus,
+textarea[aria-invalid='true']:focus {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px rgba(194, 65, 50, 0.22);
+}
+
+/* Número de paso/sección dentro de un título */
+.vx-step-num {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: var(--space-2);
+  border-radius: 50%;
+  background: var(--color-primary-strong);
+  color: var(--color-white);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+/* Táctil: objetivos de al menos 44px y campos de 16px (evita el zoom automático de iOS).
+   Solo aplica con puntero grueso, así el escritorio con mouse no cambia. */
+@media (pointer: coarse) {
+  button,
+  .btn,
+  summary,
+  select,
+  input[type='button'],
+  input[type='submit'],
+  input[type='reset'] {
+    min-height: 44px;
+  }
+
+  button {
+    min-width: 44px;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
 @media (max-width: 768px) {
-  h1 {
-    font-size: 1.55rem;
-  }
-
-  h2 {
-    font-size: 1.2rem;
-  }
-
   .form-row {
     grid-template-columns: 1fr;
   }
@@ -449,5 +846,279 @@ tbody tr:last-child td {
   th,
   td {
     padding: 0.65rem;
+  }
+}
+
+/* Respeta la preferencia del sistema de reducir el movimiento */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================
+   PANEL DE FILTROS PLEGABLE (components/FilterPanel)
+   Móvil y tableta: plegado detrás de un botón. Desde 1024px: siempre visible.
+   ============================================ */
+.vx-filters {
+  margin-top: var(--space-4);
+}
+
+.vx-filters__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid rgba(43, 122, 30, 0.32);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.vx-filters__toggle:hover {
+  background: var(--color-surface-muted);
+  border-color: var(--color-primary-strong);
+}
+
+.vx-filters__toggle:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.vx-filters__toggle > svg:first-child {
+  flex-shrink: 0;
+  color: var(--color-primary-strong);
+}
+
+.vx-filters__count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--color-primary-strong);
+  color: var(--color-white);
+  font-size: var(--text-xs);
+  font-weight: 800;
+}
+
+.vx-filters__chevron {
+  margin-left: auto;
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.vx-filters.is-open .vx-filters__chevron {
+  transform: rotate(180deg);
+}
+
+.vx-filters__body {
+  display: none;
+}
+
+.vx-filters.is-open .vx-filters__body {
+  display: block;
+}
+
+/* Los filtros heredados traen su propio margin-top; dentro del panel lo controla el panel. */
+.vx-filters__body > * {
+  margin-top: var(--space-4);
+}
+
+@media (min-width: 1024px) {
+  .vx-filters__toggle {
+    display: none;
+  }
+
+  .vx-filters__body,
+  .vx-filters.is-open .vx-filters__body {
+    display: block;
+  }
+
+  .vx-filters__body > :first-child {
+    margin-top: 0;
+  }
+}
+
+/* Título de sección dentro de un formulario en modal (agrupa campos relacionados). */
+.vx-form-section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-primary-dark);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vx-form-section-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.vx-form-section-title > svg {
+  flex-shrink: 0;
+  color: var(--color-primary-strong);
+}
+
+/* Ayuda breve bajo un campo (p. ej. límite de tamaño de archivo). */
+.vx-field-hint {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--color-text-light);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* ============================================
+   TABLA → TARJETAS (table.vx-card-table)
+   Teléfono: cada fila es una tarjeta y cada celda muestra su data-label.
+   Desde 768px: tabla normal. La celda .vx-card-table__lead encabeza la tarjeta (sin etiqueta)
+   y .vx-card-table__actions agrupa los botones al pie.
+   ============================================ */
+table.vx-card-table {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+table.vx-card-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+table.vx-card-table tbody {
+  display: grid;
+  gap: var(--space-3);
+}
+
+table.vx-card-table tr {
+  display: block;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+table.vx-card-table td {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px dashed var(--color-gray);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+table.vx-card-table td:last-child {
+  border-bottom: 0;
+}
+
+table.vx-card-table td::before {
+  content: attr(data-label);
+  flex-shrink: 0;
+  max-width: 45%;
+  color: var(--color-text-light);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+table.vx-card-table td.vx-card-table__lead {
+  display: block;
+  padding-top: 0;
+  text-align: left;
+}
+
+table.vx-card-table td.vx-card-table__lead::before,
+table.vx-card-table td.vx-card-table__actions::before {
+  content: none;
+}
+
+table.vx-card-table td.vx-card-table__actions {
+  display: block;
+  padding-bottom: 0;
+  text-align: left;
+}
+
+@media (min-width: 768px) {
+  table.vx-card-table {
+    display: table;
+  }
+
+  table.vx-card-table thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    display: table-header-group;
+  }
+
+  table.vx-card-table tbody {
+    display: table-row-group;
+  }
+
+  table.vx-card-table tr {
+    display: table-row;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  table.vx-card-table td,
+  table.vx-card-table td.vx-card-table__lead,
+  table.vx-card-table td.vx-card-table__actions {
+    display: table-cell;
+    padding: 1rem;
+    border-bottom: 1px solid var(--color-gray-light);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  table.vx-card-table td:last-child {
+    border-bottom: 1px solid var(--color-gray-light);
+  }
+
+  table.vx-card-table td::before {
+    content: none;
+  }
+
+  table.vx-card-table td.vx-num-cell,
+  table.vx-card-table th.vx-num-cell {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 }

@@ -2,7 +2,14 @@
 @import './DriverDocumentsSection.css';
 
 .driver-rating-section .driver-rating-filters {
-  grid-template-columns: minmax(260px, 2fr) repeat(3, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+
+/* Con la barra lateral, las 4 columnas fijas solo caben desde ~1180px. */
+@media (min-width: 1180px) {
+  .driver-rating-section .driver-rating-filters {
+    grid-template-columns: minmax(260px, 2fr) repeat(3, minmax(180px, 1fr));
+  }
 }
 
 .driver-rating-section .driver-rating-grid {

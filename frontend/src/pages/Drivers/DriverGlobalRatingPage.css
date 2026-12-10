@@ -99,9 +99,17 @@
   align-items: center;
 }
 
-.global-rating-driver-head h3 {
+.global-rating-driver-head h3,
+.global-rating-driver-head h2 {
   margin: 0;
   color: #20304b;
+}
+
+/* El nombre del conductor es <h2> (h1 > h2 sin saltos) con el tamaño visual de un h3. */
+.global-rating-driver-head h2 {
+  font-size: var(--text-h3);
+  line-height: 1.3;
+  font-weight: 700;
 }
 
 .global-rating-driver-head p {
@@ -151,4 +159,210 @@
   .global-rating-driver-actions {
     justify-content: flex-end;
   }
+}
+
+/* Móvil primero (/calificar en teléfono, 360–430px); desde 640px vuelve el espaciado de escritorio. */
+.global-rating-page {
+  gap: 16px;
+}
+
+.global-rating-page .global-rating-header {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.global-rating-page .global-rating-header h1 {
+  margin-bottom: 0;
+}
+
+.global-rating-page .global-rating-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+}
+
+.global-rating-page .global-rating-card {
+  padding: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.global-rating-page .global-rating-filters .driver-filter {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.global-rating-page .global-rating-driver-card {
+  padding: 14px;
+}
+
+.global-rating-page .global-rating-driver-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.global-rating-page .global-rating-driver-head > div:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.global-rating-page .global-rating-driver-avatar {
+  flex-shrink: 0;
+}
+
+.global-rating-page .global-rating-driver-stats,
+.global-rating-page .global-rating-driver-rating {
+  gap: 12px;
+}
+
+.global-rating-page .global-rating-driver-stats > div,
+.global-rating-page .global-rating-driver-rating > div {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.global-rating-page .global-rating-driver-actions .btn,
+.global-rating-page .global-rating-actions .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+
+.global-rating-page .global-rating-driver-actions {
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .global-rating-page {
+    gap: 24px;
+  }
+
+  .global-rating-page .global-rating-summary {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+  }
+
+  .global-rating-page .global-rating-card {
+    padding: 18px;
+  }
+
+  .global-rating-page .global-rating-driver-card {
+    padding: 20px;
+  }
+
+  .global-rating-page .global-rating-driver-head {
+    align-items: center;
+    gap: 16px;
+  }
+
+  .global-rating-page .global-rating-driver-stats,
+  .global-rating-page .global-rating-driver-rating {
+    gap: 16px;
+  }
+
+  .global-rating-page .global-rating-driver-stats > div,
+  .global-rating-page .global-rating-driver-rating > div {
+    flex: 0 1 auto;
+    min-width: 140px;
+  }
+
+  .global-rating-page .global-rating-driver-actions .btn,
+  .global-rating-page .global-rating-actions .btn {
+    flex: 0 0 auto;
+  }
+
+  .global-rating-page .global-rating-driver-actions {
+    width: auto;
+  }
+}
+
+.global-rating-page .global-rating-actions {
+  display: flex;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .global-rating-page .global-rating-actions {
+    width: auto;
+  }
+}
+
+/* P6d · /calificar: paleta de la marca (antes azul), estado con icono y tarjetas con franja de estado. */
+.global-rating-page > .vx-page-header {
+  margin-bottom: 0;
+}
+
+.global-rating-page .global-rating-card,
+.global-rating-page .global-rating-driver-card {
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.global-rating-page .global-rating-card span {
+  color: var(--color-text-light);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.global-rating-page .global-rating-card strong {
+  color: var(--color-primary-dark);
+}
+
+.global-rating-page .global-rating-card.success {
+  border-color: rgba(47, 143, 58, 0.35);
+  background: rgba(47, 143, 58, 0.06);
+}
+
+.global-rating-page .global-rating-card.danger {
+  border-color: rgba(194, 65, 50, 0.3);
+  background: rgba(194, 65, 50, 0.05);
+}
+
+.global-rating-page .global-rating-driver-card {
+  border-left-width: 4px;
+  background: var(--color-surface);
+}
+
+.global-rating-page .global-rating-driver-card.pending {
+  border-color: var(--color-border);
+  border-left-color: var(--color-warning);
+}
+
+.global-rating-page .global-rating-driver-card.done {
+  border-color: var(--color-border);
+  border-left-color: var(--color-success);
+}
+
+.global-rating-page .global-rating-driver-head h2 {
+  color: var(--color-primary-dark);
+}
+
+.global-rating-page .global-rating-driver-head p {
+  color: var(--color-text-light);
+}
+
+.global-rating-page .global-rating-driver-avatar {
+  border-radius: var(--radius-sm);
+  background: var(--color-gray-light);
+  color: var(--color-primary-dark);
+}
+
+.global-rating-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.global-rating-status.is-done {
+  color: var(--color-success-text);
+}
+
+.global-rating-status.is-pending {
+  color: var(--color-warning-text);
+}
+
+.global-rating-page .driver-filter input,
+.global-rating-page .driver-filter select {
+  min-height: 44px;
 }

@@ -27,5 +27,7 @@ export default function usePopupTopScroll(isOpen, refs = [], dependencies = []) 
         window.clearTimeout(timeoutId);
       }
     };
+    // Hook genérico: el llamador decide qué dependencias disparan el scroll; refs son objetos estables.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, ...dependencies]);
 }

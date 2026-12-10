@@ -86,8 +86,7 @@ export const routeController = {
     } catch (error) {
       console.error('Error listando rutas:', error);
       res.status(500).json({
-        message: 'Error al obtener rutas',
-        error: error.message
+        message: 'Error al obtener rutas'
       });
     }
   },
@@ -104,8 +103,7 @@ export const routeController = {
     } catch (error) {
       console.error('Error obteniendo ruta:', error);
       res.status(500).json({
-        message: 'Error al obtener ruta',
-        error: error.message
+        message: 'Error al obtener ruta'
       });
     }
   },
@@ -132,8 +130,7 @@ export const routeController = {
     } catch (error) {
       console.error('Error creando ruta:', error);
       res.status(500).json({
-        message: 'Error al crear ruta',
-        error: error.message
+        message: 'Error al crear ruta'
       });
     }
   },
@@ -166,8 +163,7 @@ export const routeController = {
     } catch (error) {
       console.error('Error actualizando ruta:', error);
       res.status(500).json({
-        message: 'Error al actualizar ruta',
-        error: error.message
+        message: 'Error al actualizar ruta'
       });
     }
   },
@@ -186,8 +182,7 @@ export const routeController = {
     } catch (error) {
       console.error('Error eliminando ruta:', error);
       res.status(500).json({
-        message: 'Error al eliminar ruta',
-        error: error.message
+        message: 'Error al eliminar ruta'
       });
     }
   }

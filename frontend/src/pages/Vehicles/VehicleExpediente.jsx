@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import NotificationModal from '../../components/Notifications/NotificationModal';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
@@ -12,7 +12,6 @@ export default function ExpedientePage() {
   const [expediente, setExpediente] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isEditing, setIsEditing] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
   const [newItemContent, setNewItemContent] = useState('');
   const [notification, setNotification] = useState(null);
   const [editForm, setEditForm] = useState({
@@ -21,11 +20,7 @@ export default function ExpedientePage() {
     estado: 'activo'
   });
 
-  useEffect(() => {
-    fetchExpediente();
-  }, [expedienteId]);
-
-  const fetchExpediente = async () => {
+  const fetchExpediente = useCallback(async () => {
     try {
       const token = localStorage.getItem('authToken');
       const response = await fetch(`/api/expedientes/${expedienteId}`, {
@@ -54,7 +49,11 @@ export default function ExpedientePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [expedienteId]);
+
+  useEffect(() => {
+    fetchExpediente();
+  }, [fetchExpediente]);
 
   const handleSaveExpediente = async () => {
     try {
@@ -76,7 +75,7 @@ export default function ExpedientePage() {
       setIsEditing(false);
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Expediente actualizado correctamente'
       });
       setTimeout(() => setNotification(null), 3000);
@@ -119,7 +118,7 @@ export default function ExpedientePage() {
       setNewItemContent('');
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Item agregado'
       });
       setTimeout(() => setNotification(null), 2000);
@@ -184,7 +183,7 @@ export default function ExpedientePage() {
       });
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Item eliminado'
       });
       setTimeout(() => setNotification(null), 2000);
@@ -201,7 +200,7 @@ export default function ExpedientePage() {
   if (loading) {
     return (
       <div className='expediente-page'>
-        <div className='loading-spinner'>Cargando...</div>
+        <div className='loading-spinner' role='status'>Cargando…</div>
       </div>
     );
   }
@@ -236,28 +235,31 @@ export default function ExpedientePage() {
       {isEditing ? (
         <div className='edit-form'>
           <div className='form-group'>
-            <label>Titulo</label>
+            <label htmlFor='vehicle-expediente-titulo'>Título</label>
             <input
+              id='vehicle-expediente-titulo'
               type='text'
               value={editForm.titulo}
               onChange={(e) => setEditForm({ ...editForm, titulo: e.target.value })}
-              placeholder='Titulo del expediente'
+              placeholder='Título del expediente'
             />
           </div>
 
           <div className='form-group'>
-            <label>Descripcion</label>
+            <label htmlFor='vehicle-expediente-descripcion'>Descripción</label>
             <textarea
+              id='vehicle-expediente-descripcion'
               value={editForm.descripcion}
               onChange={(e) => setEditForm({ ...editForm, descripcion: e.target.value })}
-              placeholder='Descripcion del expediente'
+              placeholder='Descripción del expediente'
               rows={4}
             />
           </div>
 
           <div className='form-group'>
-            <label>Estado</label>
+            <label htmlFor='vehicle-expediente-estado'>Estado</label>
             <select
+              id='vehicle-expediente-estado'
               value={editForm.estado}
               onChange={(e) => setEditForm({ ...editForm, estado: e.target.value })}
             >

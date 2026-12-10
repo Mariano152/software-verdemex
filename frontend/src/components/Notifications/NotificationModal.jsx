@@ -1,5 +1,6 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
+import { LuCircleCheck, LuCircleX, LuInfo, LuTriangleAlert, LuX } from 'react-icons/lu';
 import './NotificationModal.css';
 
 /**
@@ -19,25 +20,27 @@ export function NotificationModal({
   if (!visible || typeof document === 'undefined') return null;
 
   const icons = {
-    success: '✓',
-    error: '✕',
-    warning: '⚠',
-    info: 'ℹ'
+    success: LuCircleCheck,
+    error: LuCircleX,
+    warning: LuTriangleAlert,
+    info: LuInfo
   };
+  const Icon = icons[type] || icons.info;
+  const isError = type === 'error';
 
   const fallbackTitles = {
-    success: 'Exito',
+    success: 'Éxito',
     error: 'Error',
-    warning: 'Atencion',
-    info: 'Informacion'
+    warning: 'Atención',
+    info: 'Información'
   };
 
   return createPortal(
-    <div className='notification-toast-wrapper' aria-live='polite' aria-atomic='true'>
-      <div className={`notification-toast notification-${type}`} role='status'>
+    <div className='notification-toast-wrapper' aria-live={isError ? 'assertive' : 'polite'} aria-atomic='true'>
+      <div className={`notification-toast notification-${type}`} role={isError ? 'alert' : 'status'}>
         <div className='notification-main'>
-          <div className={`notification-icon notification-icon-${type}`}>
-            {icons[type] || icons.info}
+          <div className={`notification-icon notification-icon-${type}`} aria-hidden='true'>
+            <Icon />
           </div>
 
           <div className='notification-copy'>
@@ -48,9 +51,9 @@ export function NotificationModal({
                   className='notification-close'
                   onClick={onClose}
                   type='button'
-                  aria-label='Cerrar notificacion'
+                  aria-label='Cerrar notificación'
                 >
-                  ×
+                  <LuX aria-hidden='true' />
                 </button>
               )}
             </div>

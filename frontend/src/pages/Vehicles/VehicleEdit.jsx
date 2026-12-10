@@ -10,6 +10,8 @@ import NotificationModal from '../../components/Notifications/NotificationModal'
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import { VEHICLE_TYPE_OPTIONS } from '../../constants/vehicleTypes';
 import { getVehicleIdentifier, getVehicleSecondaryLabel } from '../../utils/vehicleLabels';
+import { LuArrowLeft, LuPencil, LuTrash2, LuTruck } from 'react-icons/lu';
+import { PageSkeleton, PageState } from '../../components/PageState/PageState';
 import '../../components/Notifications/NotificationModal.css';
 import './VehicleEdit.css';
 
@@ -431,7 +433,7 @@ export default function VehicleEdit() {
     setNotification({
       type: 'success',
       title: 'Éxito',
-      message: responseData.message || 'Parametros operativos guardados correctamente'
+      message: responseData.message || 'Parámetros operativos guardados correctamente'
     });
 
     return responseData.parameters || null;
@@ -489,7 +491,7 @@ export default function VehicleEdit() {
 
       const responseData = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(responseData.message || 'No se pudo actualizar el vehiculo');
+        throw new Error(responseData.message || 'No se pudo actualizar el vehículo.');
       }
 
       setVehicle(responseData);
@@ -508,14 +510,14 @@ export default function VehicleEdit() {
       setIsEditingBasicInfo(false);
       setNotification({
         type: 'success',
-        title: 'Exito',
-        message: 'Datos del vehiculo actualizados correctamente'
+        title: 'Éxito',
+        message: 'Datos del vehículo actualizados correctamente'
       });
     } catch (saveError) {
       setNotification({
         type: 'error',
         title: 'Error',
-        message: saveError.message || 'No se pudo actualizar el vehiculo'
+        message: saveError.message || 'No se pudo actualizar el vehículo.'
       });
     } finally {
       setBasicInfoSaving(false);
@@ -546,7 +548,7 @@ export default function VehicleEdit() {
 
       const responseData = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(responseData.message || 'Error al eliminar vehiculo');
+        throw new Error(responseData.message || 'Error al eliminar el vehículo.');
       }
 
       navigate('/vehicles');
@@ -554,7 +556,7 @@ export default function VehicleEdit() {
       setNotification({
         type: 'error',
         title: 'Error',
-        message: deleteError.message || 'No se pudo eliminar el vehiculo'
+        message: deleteError.message || 'No se pudo eliminar el vehículo.'
       });
     } finally {
       setVehicleDeleting(false);
@@ -563,40 +565,49 @@ export default function VehicleEdit() {
 
   if (loading) {
     return (
-      <div className="edit-loading">
-        <div className="spinner"></div>
-        <p>Cargando vehículo...</p>
+      <div className="vehicle-edit-page">
+        <PageSkeleton tiles={4} panels={2} label="Cargando vehículo…" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="edit-error">
-        <div className="error-box">
-          <p className="error-message">Error: {error}</p>
-          <div className="error-actions">
-            <button onClick={() => navigate('/vehicles')} className="btn btn-secondary">
-              Volver al listado
-            </button>
-            <button onClick={() => window.location.reload()} className="btn btn-primary">
-              Reintentar
-            </button>
-          </div>
-        </div>
+      <div className="vehicle-edit-page">
+        <PageState
+          variant="error"
+          boxed
+          title="No pudimos cargar el vehículo"
+          text={error}
+          action={(
+            <>
+              <button type="button" onClick={() => navigate('/vehicles')} className="btn btn-outline">
+                Volver al listado
+              </button>
+              <button type="button" onClick={() => window.location.reload()} className="btn btn-primary">
+                Reintentar
+              </button>
+            </>
+          )}
+        />
       </div>
     );
   }
 
   if (!vehicle) {
     return (
-      <div className="edit-error">
-        <div className="error-box">
-          <p className="error-message">Vehículo no encontrado</p>
-          <button onClick={() => navigate('/vehicles')} className="btn btn-secondary">
-            Volver al listado
-          </button>
-        </div>
+      <div className="vehicle-edit-page">
+        <PageState
+          icon={LuTruck}
+          boxed
+          title="Vehículo no encontrado"
+          text="Es posible que se haya eliminado o que el enlace sea incorrecto."
+          action={(
+            <button type="button" onClick={() => navigate('/vehicles')} className="btn btn-outline">
+              Volver al listado
+            </button>
+          )}
+        />
       </div>
     );
   }
@@ -605,7 +616,9 @@ export default function VehicleEdit() {
     <div className="vehicle-edit-page">
       <div className="edit-page-header">
         <button
+          type="button"
           className="btn-back-main"
+          aria-label={activeSection ? 'Volver al resumen del vehículo' : 'Volver al listado de vehículos'}
           onClick={() => {
             if (activeSection) {
               setActiveSection(null);
@@ -614,7 +627,7 @@ export default function VehicleEdit() {
             }
           }}
         >
-          Volver
+          <LuArrowLeft aria-hidden="true" /> Volver
         </button>
         <div className="edit-header-copy">
           <span className="edit-header-eyebrow">Expediente del vehículo</span>
@@ -624,108 +637,104 @@ export default function VehicleEdit() {
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <div style={{ padding: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-            <div>
-              <h2 style={{ margin: 0 }}>Datos del vehiculo</h2>
-              <p style={{ margin: '0.35rem 0 0 0', color: '#6b7280' }}>
-                El numero economico es el identificador principal de la unidad.
-              </p>
-            </div>
-            {!isEditingBasicInfo ? (
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-primary" onClick={() => setIsEditingBasicInfo(true)} disabled={vehicleDeleting}>
-                  Editar vehiculo
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={handleDeleteVehicle}
-                  disabled={vehicleDeleting}
-                  style={{ background: '#991b1b', borderColor: '#991b1b', color: '#fff' }}
-                >
-                  {vehicleDeleting ? 'Eliminando...' : 'Eliminar vehiculo'}
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setIsEditingBasicInfo(false)}>
-                  Cancelar
-                </button>
-                <button type="button" className="btn btn-primary" onClick={handleSaveBasicInfo} disabled={basicInfoSaving}>
-                  {basicInfoSaving ? 'Guardando...' : 'Guardar cambios'}
-                </button>
-              </div>
-            )}
+      <section className="card vehicle-basic-card" aria-labelledby="vehicle-basic-title">
+        <div className="vehicle-basic-card__head">
+          <div>
+            <h2 id="vehicle-basic-title" className="vehicle-basic-card__title">Datos del vehículo</h2>
+            <p className="vehicle-basic-card__caption">
+              El número económico es el identificador principal de la unidad.
+            </p>
           </div>
-
-          {isEditingBasicInfo ? (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
-                <label>
-                  <span>Numero Economico</span>
-                  <input name="numero_economico" value={basicInfoForm.numero_economico} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Tipo de Carro</span>
-                  <select name="tipo_carro" value={basicInfoForm.tipo_carro} onChange={handleBasicInfoInputChange}>
-                    <option value="">Selecciona un tipo</option>
-                    {VEHICLE_TYPE_OPTIONS.map((option) => (
-                      <option key={option} value={option}>{option}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  <span>Propietario</span>
-                  <input name="propietario_nombre" value={basicInfoForm.propietario_nombre} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Placa</span>
-                  <input name="placa" value={basicInfoForm.placa} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Numero de Serie</span>
-                  <input name="numero_serie" value={basicInfoForm.numero_serie} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Marca</span>
-                  <input name="marca" value={basicInfoForm.marca} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Modelo</span>
-                  <input name="modelo" type="number" min="1900" max="2100" value={basicInfoForm.modelo} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Color</span>
-                  <input name="color" value={basicInfoForm.color} onChange={handleBasicInfoInputChange} />
-                </label>
-                <label>
-                  <span>Capacidad (kg)</span>
-                  <input name="capacidad_kg" type="number" min="0" value={basicInfoForm.capacidad_kg} onChange={handleBasicInfoInputChange} />
-                </label>
-              </div>
-              <label style={{ display: 'block', marginTop: '1rem' }}>
-                <span>Descripcion</span>
-                <textarea
-                  name="descripcion"
-                  rows="3"
-                  value={basicInfoForm.descripcion}
-                  onChange={handleBasicInfoInputChange}
-                  style={{ width: '100%' }}
-                />
-              </label>
-            </>
+          {!isEditingBasicInfo ? (
+            <div className="vehicle-basic-card__actions">
+              <button type="button" className="btn btn-primary" onClick={() => setIsEditingBasicInfo(true)} disabled={vehicleDeleting}>
+                <LuPencil aria-hidden="true" /> Editar vehículo
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={handleDeleteVehicle}
+                disabled={vehicleDeleting}
+              >
+                <LuTrash2 aria-hidden="true" /> {vehicleDeleting ? 'Eliminando...' : 'Eliminar vehículo'}
+              </button>
+            </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
-              <div><strong>Numero Economico</strong><p>{vehicle.numero_economico || '-'}</p></div>
-              <div><strong>Tipo de Carro</strong><p>{vehicle.tipo_carro || '-'}</p></div>
-              <div><strong>Placa</strong><p>{vehicle.placa || '-'}</p></div>
-              <div><strong>Propietario</strong><p>{vehicle.propietario_nombre || '-'}</p></div>
+            <div className="vehicle-basic-card__actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setIsEditingBasicInfo(false)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn-primary" onClick={handleSaveBasicInfo} disabled={basicInfoSaving}>
+                {basicInfoSaving ? 'Guardando...' : 'Guardar cambios'}
+              </button>
             </div>
           )}
         </div>
-      </div>
+
+        {isEditingBasicInfo ? (
+          <>
+            <div className="vehicle-basic-card__form">
+              <label>
+                <span>Número Económico</span>
+                <input name="numero_economico" value={basicInfoForm.numero_economico} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Tipo de Carro</span>
+                <select name="tipo_carro" value={basicInfoForm.tipo_carro} onChange={handleBasicInfoInputChange}>
+                  <option value="">Selecciona un tipo</option>
+                  {VEHICLE_TYPE_OPTIONS.map((option) => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Propietario</span>
+                <input name="propietario_nombre" value={basicInfoForm.propietario_nombre} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Placa</span>
+                <input name="placa" value={basicInfoForm.placa} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Número de Serie</span>
+                <input name="numero_serie" value={basicInfoForm.numero_serie} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Marca</span>
+                <input name="marca" value={basicInfoForm.marca} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Modelo</span>
+                <input name="modelo" type="number" min="1900" max="2100" value={basicInfoForm.modelo} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Color</span>
+                <input name="color" value={basicInfoForm.color} onChange={handleBasicInfoInputChange} />
+              </label>
+              <label>
+                <span>Capacidad (kg)</span>
+                <input name="capacidad_kg" type="number" min="0" value={basicInfoForm.capacidad_kg} onChange={handleBasicInfoInputChange} />
+              </label>
+            </div>
+            <label className="vehicle-basic-card__full">
+              <span>Descripción</span>
+              <textarea
+                name="descripcion"
+                rows="3"
+                value={basicInfoForm.descripcion}
+                onChange={handleBasicInfoInputChange}
+              />
+            </label>
+          </>
+        ) : (
+          <dl className="vehicle-basic-card__facts">
+            <div><dt>Número Económico</dt><dd>{vehicle.numero_economico || '-'}</dd></div>
+            <div><dt>Tipo de Carro</dt><dd>{vehicle.tipo_carro || '-'}</dd></div>
+            <div><dt>Placa</dt><dd>{vehicle.placa || '-'}</dd></div>
+            <div><dt>Propietario</dt><dd>{vehicle.propietario_nombre || '-'}</dd></div>
+          </dl>
+        )}
+      </section>
 
       <div ref={contentRef} className="edit-page-content">
         {activeSection === null ? (

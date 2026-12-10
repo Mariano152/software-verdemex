@@ -49,7 +49,7 @@
 }
 
 .stat-box {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
   color: white;
   padding: 1.5rem;
   border-radius: 8px;
@@ -149,4 +149,17 @@
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
+}
+.report-page .report-title-icon { vertical-align: -0.12em; color: var(--color-primary-strong); }
+
+/* P6d · Reportes de rutas y conductores: columnas numéricas alineadas a la derecha con cifras tabulares. */
+.report-page .report-table .vx-num-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report-page .report-loading {
+  padding: var(--space-5);
+  color: var(--color-text-light);
 }

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { LuArrowLeft, LuArrowRight, LuCalendar, LuCircleAlert, LuCircleCheck, LuMapPin, LuRoute, LuTruck } from 'react-icons/lu';
 import { mockDrivers } from '../../data/mockData';
 import './DriverAssignments.css';
 
@@ -11,8 +12,8 @@ const DriverAssignments = () => {
   if (!driver) {
     return (
       <div className="driver-assignments error">
-        <div className="error-message">
-          🚫 Conductor no encontrado
+        <div className="error-message" role="alert">
+          <LuCircleAlert aria-hidden="true" /> Conductor no encontrado
           <Link to="/drivers" className="btn">
             Volver a la lista
           </Link>
@@ -82,7 +83,7 @@ const DriverAssignments = () => {
           <p className="subtitle">Historial de vehículos asignados al conductor</p>
         </div>
         <Link to={`/drivers/${id}`} className="btn btn-secondary">
-          ← Volver a Conductor
+          <LuArrowLeft aria-hidden="true" /> Volver al conductor
         </Link>
       </div>
 
@@ -98,7 +99,7 @@ const DriverAssignments = () => {
         </div>
         <div className="stat-box">
           <span className="stat-label">Km Acumulados</span>
-          <p className="stat-value">{allAssignments.reduce((sum, a) => sum + a.mileage, 0).toLocaleString()}</p>
+          <p className="stat-value">{allAssignments.reduce((sum, a) => sum + a.mileage, 0).toLocaleString('es-MX')}</p>
         </div>
         <div className="stat-box">
           <span className="stat-label">Asignaciones Completadas</span>
@@ -109,16 +110,20 @@ const DriverAssignments = () => {
       {/* FILTER TABS */}
       <div className="filter-tabs">
         <button
+          type="button"
           className={`filter-btn ${filter === 'active' ? 'active' : ''}`}
+          aria-pressed={filter === 'active'}
           onClick={() => setFilter('active')}
         >
-          🚗 Activas ({activeAssignments.length})
+          <LuTruck aria-hidden="true" /> Activas ({activeAssignments.length})
         </button>
         <button
+          type="button"
           className={`filter-btn ${filter === 'completed' ? 'active' : ''}`}
+          aria-pressed={filter === 'completed'}
           onClick={() => setFilter('completed')}
         >
-          ✓ Completadas ({completedAssignments.length})
+          <LuCircleCheck aria-hidden="true" /> Completadas ({completedAssignments.length})
         </button>
       </div>
 
@@ -147,14 +152,14 @@ const DriverAssignments = () => {
                   <div className="detail-row">
                     <span className="label">Fecha de Inicio</span>
                     <span className="value">
-                      📅 {new Date(assignment.startDate).toLocaleDateString('es-CO')}
+                      <LuCalendar aria-hidden="true" /> {new Date(assignment.startDate).toLocaleDateString('es-MX')}
                     </span>
                   </div>
                   {assignment.endDate && (
                     <div className="detail-row">
                       <span className="label">Fecha de Fin</span>
                       <span className="value">
-                        📅 {new Date(assignment.endDate).toLocaleDateString('es-CO')}
+                        <LuCalendar aria-hidden="true" /> {new Date(assignment.endDate).toLocaleDateString('es-MX')}
                       </span>
                     </div>
                   )}
@@ -171,17 +176,17 @@ const DriverAssignments = () => {
                   </div>
                   <div className="detail-row">
                     <span className="label">Viajes</span>
-                    <span className="value">🛣️ {assignment.tripCount} viajes</span>
+                    <span className="value"><LuRoute aria-hidden="true" /> {assignment.tripCount} viajes</span>
                   </div>
                   <div className="detail-row">
                     <span className="label">Kilómetros</span>
-                    <span className="value">📍 {assignment.mileage.toLocaleString()} km</span>
+                    <span className="value"><LuMapPin aria-hidden="true" /> {assignment.mileage.toLocaleString('es-MX')} km</span>
                   </div>
                 </div>
 
                 <div className="assignment-actions">
                   <Link to={`/vehicles/${assignment.vehicleId}`} className="link-btn">
-                    Ver Vehículo →
+                    Ver vehículo <LuArrowRight aria-hidden="true" />
                   </Link>
                 </div>
               </div>
@@ -189,7 +194,7 @@ const DriverAssignments = () => {
           </div>
         ) : (
           <div className="empty-state">
-            <div className="empty-icon">🚗</div>
+            <div className="empty-icon" aria-hidden="true"><LuTruck /></div>
             <p>
               {filter === 'active'
                 ? 'Sin asignaciones activas'

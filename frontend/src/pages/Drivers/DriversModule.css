@@ -49,6 +49,7 @@
 .driver-filter label,
 .driver-stat-label,
 .driver-info-card label,
+.driver-info-card .driver-info-label,
 .driver-placeholder-card label {
   font-size: 0.85rem;
   font-weight: 700;
@@ -72,8 +73,8 @@
 .driver-form-grid input:focus,
 .driver-form-grid textarea:focus {
   outline: none;
-  border-color: #79ba4f;
-  box-shadow: 0 0 0 3px rgba(121, 186, 79, 0.14);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
 }
 
 .driver-table {
@@ -128,7 +129,7 @@
   padding: 0.45rem 0.75rem;
   border-radius: 999px;
   background: #fff8dd;
-  color: #9a6b00;
+  color: var(--color-warning-text);
   font-weight: 700;
 }
 
@@ -178,7 +179,7 @@
 }
 
 .driver-create-tab.active {
-  background: #2f9d1f;
+  background: var(--color-primary-strong);
   color: white;
 }
 
@@ -309,9 +310,9 @@
 }
 
 .driver-tab.active {
-  background: #2f9d1f;
+  background: var(--color-primary-strong);
   color: white;
-  border-color: #2f9d1f;
+  border-color: var(--color-primary-strong);
 }
 
 .driver-info-grid,
@@ -392,4 +393,190 @@
   .driver-header-card .btn {
     width: 100%;
   }
+}
+
+/* ============================================
+   P6d · Conductores: listado responsivo, estrellas accesibles y pestañas con desplazamiento.
+   ============================================ */
+.drivers-page > .vx-page-header {
+  margin-bottom: 0;
+}
+
+.drivers-page .driver-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.drivers-page .driver-filter input,
+.drivers-page .driver-filter select {
+  min-height: 44px;
+}
+
+.drivers-filter-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-border);
+  color: var(--color-text-light);
+  font-size: var(--text-sm);
+}
+
+.drivers-page .drivers-filter-panel {
+  margin-top: 0;
+}
+
+.driver-stars {
+  color: var(--color-warning-text);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.driver-lead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.driver-lead > div:last-child {
+  min-width: 0;
+}
+
+.drivers-page .driver-lead-avatar {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-sm);
+}
+
+.drivers-page .driver-image-cell {
+  display: none;
+}
+
+.drivers-page .driver-actions {
+  flex-direction: row;
+  gap: var(--space-2);
+}
+
+.drivers-page .driver-actions .btn {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.drivers-page table.vx-card-table tr {
+  cursor: pointer;
+}
+
+/* Pestañas del detalle: en teléfono se desplazan horizontalmente con ajuste. */
+.driver-detail-page .driver-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  padding-bottom: var(--space-1);
+  -webkit-overflow-scrolling: touch;
+}
+
+.driver-detail-page .driver-tab {
+  flex-shrink: 0;
+  min-height: 44px;
+  scroll-snap-align: start;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.driver-detail-page .driver-tab:hover {
+  border-color: var(--color-primary-strong);
+}
+
+.driver-detail-page .driver-tab:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.driver-detail-page .driver-tabpanel {
+  min-width: 0;
+}
+
+.driver-detail-page .driver-hero-back {
+  margin-bottom: var(--space-4);
+}
+
+.driver-detail-page .driver-detail-hero .driver-stars {
+  color: var(--color-accent);
+}
+
+.driver-detail-page .driver-detail-hero h1 {
+  overflow-wrap: anywhere;
+}
+
+.driver-detail-page .driver-info-card .driver-stars {
+  margin-left: var(--space-1);
+}
+
+@media (min-width: 640px) {
+  .drivers-page .driver-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .drivers-page .driver-actions .btn {
+    flex: 0 0 auto;
+  }
+}
+
+@media (min-width: 768px) {
+  .drivers-page .driver-image-cell {
+    display: table-cell;
+  }
+
+  .drivers-page .driver-lead-avatar {
+    display: none;
+  }
+
+  .drivers-page .driver-table th {
+    background: var(--color-primary-dark);
+  }
+
+  .drivers-page table.vx-card-table {
+    min-width: 720px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .drivers-page .driver-toolbar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .drivers-page table.vx-card-table {
+    min-width: 0;
+  }
+}
+
+/* Botones de las secciones y modales del conductor (detalle y /calificar) con la paleta de la marca. */
+:is(.driver-detail-page, .global-rating-page) :is(.maintenance-add-btn, .document-primary-btn) {
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
+  color: var(--color-white);
+}
+
+:is(.driver-detail-page, .global-rating-page) :is(.maintenance-add-btn, .document-primary-btn):hover:not(:disabled) {
+  background: var(--color-primary-dark);
+}
+
+:is(.driver-detail-page, .global-rating-page) .document-secondary-btn {
+  border: 1px solid rgba(43, 122, 30, 0.32);
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+}
+
+:is(.driver-detail-page, .global-rating-page) .document-secondary-btn:hover {
+  background: var(--color-surface-muted);
+}
+
+.driver-score-hint .driver-stars {
+  margin-left: var(--space-1);
+  font-size: 1rem;
 }

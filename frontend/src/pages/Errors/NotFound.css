@@ -1,220 +1,182 @@
-.error-page {
+/* Páginas de error (404 y 403): pantalla completa, fuera del Layout, con la identidad de Verdemex. */
+.vx-error-page {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  position: relative;
+  min-height: 100dvh;
+  padding: var(--space-5) var(--space-4);
   overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(151, 215, 0, 0.18), transparent 32%),
+    radial-gradient(circle at 92% 96%, rgba(67, 176, 42, 0.16), transparent 36%),
+    var(--color-background);
 }
 
-.error-page.not-found {
-  background: linear-gradient(135deg, #f0f4ff 0%, #e8f0ff 100%);
-}
-
-/* ============================================
-   ERROR CONTAINER
-   ============================================ */
-
-.error-container {
+.vx-error-card {
   position: relative;
-  z-index: 10;
+  width: min(100%, 520px);
+  padding: var(--space-6) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
   text-align: center;
-  max-width: 500px;
-  padding: 2rem;
+  animation: vx-error-in var(--transition-base) both;
 }
 
-.error-icon {
-  font-size: 5rem;
-  margin-bottom: 1.5rem;
-  animation: float 3s ease-in-out infinite;
-}
+@keyframes vx-error-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 
-@keyframes float {
-  0%, 100% {
+  to {
+    opacity: 1;
     transform: translateY(0);
   }
-  50% {
-    transform: translateY(-20px);
-  }
 }
 
-.error-container h1 {
-  margin: 0 0 0.5rem;
-  font-size: 4rem;
-  font-weight: 900;
-  color: #3498db;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.error-container h2 {
-  margin: 0 0 1rem;
+.vx-error-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
   color: var(--color-primary-dark);
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 
-.error-container p {
-  margin: 0.75rem 0;
+.vx-error-brand__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-dark);
+  color: var(--color-accent);
+}
+
+.vx-error-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin-bottom: var(--space-3);
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-gray);
+  color: var(--color-primary-strong);
+  font-size: 2rem;
+}
+
+.vx-error-code {
+  margin: 0 0 var(--space-1);
+  color: var(--color-primary-strong);
+  font-size: var(--text-sm);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-error-card h1 {
+  margin: 0 0 var(--space-3);
+  color: var(--color-primary-dark);
+  font-size: var(--text-h1);
+  line-height: var(--leading-tight);
+}
+
+.vx-error-text {
+  max-width: 42ch;
+  margin: 0 auto;
   color: var(--color-text-light);
-  font-size: 1rem;
-  line-height: 1.6;
 }
 
-.error-subtext {
-  color: #666;
-  font-size: 0.95rem;
-  margin-top: 1rem !important;
-}
-
-/* ============================================
-   ERROR ACTIONS
-   ============================================ */
-
-.error-actions {
+.vx-error-actions {
   display: flex;
-  gap: 1rem;
-  justify-content: center;
-  margin-top: 2rem;
-  margin-bottom: 2rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
-.error-actions .btn {
-  min-width: 160px;
+.vx-error-actions .btn {
+  width: 100%;
+  min-height: 44px;
 }
 
-/* ============================================
-   ERROR SUGGESTIONS
-   ============================================ */
-
-.error-suggestions {
-  background: rgba(52, 152, 219, 0.05);
-  border: 1px solid rgba(52, 152, 219, 0.2);
-  border-radius: 8px;
-  padding: 1.5rem;
-  margin-top: 2rem;
+.vx-error-suggestions,
+.vx-error-details {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-gray);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
   text-align: left;
 }
 
-.error-suggestions p {
-  margin: 0 0 1rem;
-  font-weight: 600;
-  color: #3498db;
+.vx-error-suggestions p {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-light);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-align: center;
+  text-transform: uppercase;
 }
 
-.error-suggestions ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.vx-error-suggestions ul {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.error-suggestions li {
-  text-align: center;
-}
-
-.error-suggestions a {
-  color: #3498db;
+.vx-error-suggestions a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-primary-strong);
+  font-weight: 700;
   text-decoration: none;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
-  transition: all 0.3s ease;
-  display: block;
-  border: 1px solid transparent;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.error-suggestions a:hover {
-  background: rgba(52, 152, 219, 0.1);
-  border-color: #3498db;
+.vx-error-suggestions a:hover {
+  border-color: var(--color-primary-strong);
+  background: var(--color-surface-muted);
 }
 
-/* ============================================
-   DECORATION
-   ============================================ */
-
-.error-decoration {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  overflow: hidden;
-  pointer-events: none;
+.vx-error-suggestions a:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
 }
 
-.decoration-circle {
-  position: absolute;
-  border-radius: 50%;
-  opacity: 0.05;
-}
-
-.decoration-circle:nth-child(1) {
-  width: 300px;
-  height: 300px;
-  background: #3498db;
-  top: -100px;
-  right: -100px;
-}
-
-.decoration-circle:nth-child(2) {
-  width: 200px;
-  height: 200px;
-  background: #3498db;
-  bottom: -50px;
-  left: -50px;
-}
-
-/* ============================================
-   RESPONSIVE
-   ============================================ */
-
-@media (max-width: 768px) {
-  .error-container {
-    padding: 1.5rem;
+@media (min-width: 640px) {
+  .vx-error-card {
+    padding: var(--space-7) var(--space-6);
   }
 
-  .error-container h1 {
-    font-size: 3rem;
+  .vx-error-actions {
+    flex-direction: row;
+    justify-content: center;
   }
 
-  .error-container h2 {
-    font-size: 1.2rem;
+  .vx-error-actions .btn {
+    width: auto;
+    min-width: 170px;
   }
 
-  .error-container p {
-    font-size: 0.95rem;
-  }
-
-  .error-actions {
-    flex-direction: column;
-  }
-
-  .error-actions .btn {
-    width: 100%;
-  }
-
-  .error-icon {
-    font-size: 3.5rem;
-  }
-
-  .error-suggestions ul {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 480px) {
-  .error-container h1 {
-    font-size: 2.5rem;
-  }
-
-  .error-icon {
-    font-size: 3rem;
-  }
-
-  .error-suggestions {
-    padding: 1rem;
+  .vx-error-suggestions ul {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }

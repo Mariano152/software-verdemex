@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LuCircleCheck, LuImageOff, LuImagePlus, LuX } from 'react-icons/lu';
 import usePopupTopScroll from '../../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../../hooks/useDialogA11y';
 import NotificationModal from '../../../components/Notifications/NotificationModal';
 import '../../../components/Notifications/NotificationModal.css';
 import './VehiclePhotosSection.css';
@@ -9,15 +11,15 @@ const PHOTO_TYPES = [
   { id: 'parte_trasera', nombre: 'Parte trasera' },
   { id: 'lado_piloto', nombre: 'Lado piloto' },
   { id: 'lado_copiloto', nombre: 'Lado copiloto' },
-  { id: 'senales_y_luces', nombre: 'Senales y luces' },
+  { id: 'senales_y_luces', nombre: 'Señales y luces' },
   { id: 'estrobos', nombre: 'Estrobos' },
   { id: 'extintor', nombre: 'Extintor' },
-  { id: 'rotulacion', nombre: 'Rotulacion' },
+  { id: 'rotulacion', nombre: 'Rotulación' },
   { id: 'torreta', nombre: 'Torreta' },
-  { id: 'proteccion_antiderrames', nombre: 'Proteccion antiderrames' },
-  { id: 'equipo_comunicacion', nombre: 'Equipo de comunicacion' },
-  { id: 'arnes_y_conectores', nombre: 'Arnes y conectores' },
-  { id: 'equipo_proteccion_personal', nombre: 'Equipo de proteccion' }
+  { id: 'proteccion_antiderrames', nombre: 'Protección antiderrames' },
+  { id: 'equipo_comunicacion', nombre: 'Equipo de comunicación' },
+  { id: 'arnes_y_conectores', nombre: 'Arnés y conectores' },
+  { id: 'equipo_proteccion_personal', nombre: 'Equipo de protección' }
 ];
 
 export default function VehiclePhotosSection({
@@ -41,23 +43,10 @@ export default function VehiclePhotosSection({
     setDeletedPhotoTypes([]);
   }, [photos]);
 
-  useEffect(() => {
-    if (!selectedPhoto) return undefined;
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setSelectedPhoto(null);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [selectedPhoto]);
-
   usePopupTopScroll(!!selectedPhoto, [photoViewerOverlayRef, photoViewerModalRef], [selectedPhoto?.url]);
+
+  const closePhotoViewer = useCallback(() => setSelectedPhoto(null), []);
+  useDialogA11y({ isOpen: !!selectedPhoto, onClose: closePhotoViewer, dialogRef: photoViewerModalRef, overlayRef: photoViewerOverlayRef });
 
   const handleEdit = () => {
     setIsEditing(true);
@@ -112,7 +101,7 @@ export default function VehiclePhotosSection({
       };
 
       reader.readAsDataURL(file);
-    } catch (error) {
+    } catch {
       setNotification({
         type: 'error',
         title: 'Error',
@@ -196,7 +185,7 @@ export default function VehiclePhotosSection({
       </div>
 
       <div className="progress-section">
-        <div className="progress-bar">
+        <div className="progress-bar" aria-hidden="true">
           <div className="progress-fill" style={{ width: `${(completed / 13) * 100}%` }}></div>
         </div>
         <p className="progress-label">{Math.round((completed / 13) * 100)}% completado</p>
@@ -228,14 +217,15 @@ export default function VehiclePhotosSection({
                               handleRemovePhoto(existingPhoto);
                             }}
                             type="button"
+                            aria-label={`Quitar foto: ${type.nombre}`}
                           >
-                            x
+                            <LuX aria-hidden="true" />
                           </button>
                         </>
                       ) : (
                         <>
                           <div className="upload-placeholder">
-                            <span className="upload-icon">+</span>
+                            <span className="upload-icon" aria-hidden="true"><LuImagePlus /></span>
                             <p className="upload-text">Seleccionar foto</p>
                           </div>
                           <input
@@ -244,6 +234,7 @@ export default function VehiclePhotosSection({
                             onChange={(event) => handlePhotoUpload(event, type.id)}
                             disabled={uploading}
                             className="file-input"
+                            aria-label={`Seleccionar foto: ${type.nombre}`}
                           />
                         </>
                       )}
@@ -255,6 +246,7 @@ export default function VehiclePhotosSection({
                         <div className="photo-description">
                           <textarea
                             placeholder="Agregar descripción..."
+                            aria-label={`Descripción de la foto: ${type.nombre}`}
                             value={existingPhoto.descripcion || ''}
                             onChange={(event) => handlePhotoDescriptionChange(existingPhoto.id, event.target.value)}
                             rows="2"
@@ -287,6 +279,7 @@ export default function VehiclePhotosSection({
                           </button>
                         ) : (
                           <div className="empty-placeholder">
+                            <LuImageOff aria-hidden="true" />
                             <span>Sin foto</span>
                           </div>
                         )}
@@ -297,7 +290,7 @@ export default function VehiclePhotosSection({
                           <p className="photo-description-text">{photo.descripcion}</p>
                         )}
                         {photo && (
-                          <span className="photo-status">Capturada</span>
+                          <span className="photo-status"><LuCircleCheck aria-hidden="true" /> Capturada</span>
                         )}
                       </div>
                     </div>
@@ -327,13 +320,12 @@ export default function VehiclePhotosSection({
         <div
           ref={photoViewerOverlayRef}
           className="photo-viewer-overlay"
-          onClick={() => setSelectedPhoto(null)}
           role="presentation"
         >
           <div
             ref={photoViewerModalRef}
             className="photo-viewer-modal"
-            onClick={(event) => event.stopPropagation()}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={`Vista ampliada de ${selectedPhoto.nombre}`}
@@ -341,7 +333,7 @@ export default function VehiclePhotosSection({
             <button
               type="button"
               className="photo-viewer-close"
-              onClick={() => setSelectedPhoto(null)}
+              onClick={closePhotoViewer}
             >
               Cerrar
             </button>

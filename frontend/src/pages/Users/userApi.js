@@ -1,58 +1,35 @@
-const buildHeaders = () => {
-  const token = localStorage.getItem('authToken');
-  return {
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'application/json'
-  };
-};
-
-const parseResponse = async (response, fallbackMessage) => {
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.message || data.error || fallbackMessage);
-  }
-
-  return data;
-};
+import { apiRequest } from '../../lib/apiClient';
 
 export const fetchUsers = async () => {
-  const response = await fetch('/api/users', {
-    method: 'GET',
-    headers: buildHeaders()
-  });
-
-  const data = await parseResponse(response, 'Error al obtener usuarios');
+  const data = await apiRequest('/users', { fallbackMessage: 'Error al obtener usuarios' });
   return data.users || [];
 };
 
 export const fetchUserById = async (userId) => {
-  const response = await fetch(`/api/users/${userId}`, {
-    method: 'GET',
-    headers: buildHeaders()
-  });
-
-  const data = await parseResponse(response, 'Error al obtener usuario');
+  const data = await apiRequest(`/users/${userId}`, { fallbackMessage: 'Error al obtener usuario' });
   return data.user;
 };
 
 export const createUser = async (payload) => {
-  const response = await fetch('/api/users', {
+  const data = await apiRequest('/users', {
     method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify(payload)
+    body: payload,
+    fallbackMessage: 'Error al crear usuario'
   });
-
-  const data = await parseResponse(response, 'Error al crear usuario');
   return data.user;
 };
 
 export const updateUser = async (userId, payload) => {
-  const response = await fetch(`/api/users/${userId}`, {
+  const data = await apiRequest(`/users/${userId}`, {
     method: 'PUT',
-    headers: buildHeaders(),
-    body: JSON.stringify(payload)
+    body: payload,
+    fallbackMessage: 'Error al actualizar usuario'
   });
-
-  const data = await parseResponse(response, 'Error al actualizar usuario');
   return data.user;
+};
+
+/** Vendedores activos de Odoo con su cuenta vinculada (si la tienen). Solo users.manage. */
+export const fetchOdooSellers = async () => {
+  const data = await apiRequest('/users/odoo-sellers', { fallbackMessage: 'No pudimos consultar los vendedores de Odoo.' });
+  return data.odooSellers || [];
 };

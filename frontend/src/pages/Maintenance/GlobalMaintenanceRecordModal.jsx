@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import { getVehicleSelectorLabel } from '../../utils/vehicleLabels';
 import '../Vehicles/Sections/MaintenanceRecordModal.css';
 import './MaintenanceDashboard.css';
@@ -89,6 +90,7 @@ export default function GlobalMaintenanceRecordModal({
   const [existingFiles, setExistingFiles] = useState([]);
   const [validationMessage, setValidationMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -128,6 +130,8 @@ export default function GlobalMaintenanceRecordModal({
   }, [isOpen, isNew, record, vehicles]);
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [mode, record?.id]);
+
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
 
   const vehicleOptions = useMemo(() => vehicles.map((vehicle) => ({
     id: vehicle.id,
@@ -217,12 +221,12 @@ export default function GlobalMaintenanceRecordModal({
 
   const handleSubmit = async () => {
     if (!formData.vehiculo_id) {
-      setValidationMessage('Selecciona un vehiculo valido.');
+      setValidationMessage('Selecciona un vehículo válido.');
       return;
     }
 
     if (!String(formData.titulo || '').trim()) {
-      setValidationMessage('El titulo del mantenimiento es obligatorio.');
+      setValidationMessage('El título del mantenimiento es obligatorio.');
       return;
     }
 
@@ -239,7 +243,7 @@ export default function GlobalMaintenanceRecordModal({
     if (formData.es_cambio_aceite && formData.usar_kilometraje_base_manual) {
       const manualMileage = Number(formData.kilometraje_base_aceite_manual);
       if (formData.kilometraje_base_aceite_manual === '' || Number.isNaN(manualMileage) || manualMileage < 0) {
-        setValidationMessage('Captura un kilometraje base manual valido.');
+        setValidationMessage('Captura un kilometraje base manual válido.');
         return;
       }
     }
@@ -256,11 +260,11 @@ export default function GlobalMaintenanceRecordModal({
   };
 
   return (
-    <div ref={overlayRef} className='maintenance-modal-overlay' onClick={onClose}>
-      <div ref={modalRef} className='maintenance-modal global-gasoline-modal' onClick={(event) => event.stopPropagation()}>
+    <div ref={overlayRef} className='maintenance-modal-overlay' role='presentation'>
+      <div ref={modalRef} className='maintenance-modal global-gasoline-modal' role='dialog' aria-modal='true' aria-labelledby={titleId} tabIndex={-1}>
         <div className='maintenance-modal-header'>
           <div>
-            <h3>
+            <h3 id={titleId}>
               {isNew ? 'Nuevo mantenimiento global' : isViewMode ? 'Detalle del mantenimiento global' : 'Editar mantenimiento global'}
             </h3>
             <p>Selecciona una unidad y registra su ficha de mantenimiento.</p>
@@ -269,14 +273,16 @@ export default function GlobalMaintenanceRecordModal({
         </div>
 
         <div className='maintenance-modal-grid'>
+          <h4 className='full-width vx-form-section-title'>Unidad y servicio</h4>
+
           <label className='full-width'>
-            <span>Vehiculo</span>
+            <span>Vehículo</span>
             <input
               list='global-maintenance-vehicles'
               value={vehicleSearch}
               onChange={(event) => handleVehicleSearchChange(event.target.value)}
               readOnly={isViewMode}
-              placeholder='Busca por numero economico, placa o tipo'
+              placeholder='Busca por número económico, placa o tipo'
             />
             <datalist id='global-maintenance-vehicles'>
               {vehicleOptions.map((vehicle) => (
@@ -285,8 +291,15 @@ export default function GlobalMaintenanceRecordModal({
             </datalist>
           </label>
 
+          {selectedVehicle ? (
+            <div className='full-width maintenance-vehicle-preview'>
+              <strong>{selectedVehicle.placa || '-'}</strong>
+              <span>{selectedVehicle.numero_economico || '-'} · {selectedVehicle.descripcion || selectedVehicle.propietario_nombre || 'Sin descripción'}</span>
+            </div>
+          ) : null}
+
           <label>
-            <span>Titulo</span>
+            <span>Título</span>
             <input value={formData.titulo} onChange={(event) => handleChange('titulo', event.target.value)} readOnly={isViewMode} />
           </label>
 
@@ -310,8 +323,10 @@ export default function GlobalMaintenanceRecordModal({
             <input value={formData.proveedor} onChange={(event) => handleChange('proveedor', event.target.value)} readOnly={isViewMode} />
           </label>
 
+          <h4 className='full-width vx-form-section-title'>Detalle</h4>
+
           <label className='full-width'>
-            <span>Descripcion</span>
+            <span>Descripción</span>
             <textarea rows={4} value={formData.descripcion} onChange={(event) => handleChange('descripcion', event.target.value)} readOnly={isViewMode} />
           </label>
 
@@ -319,6 +334,8 @@ export default function GlobalMaintenanceRecordModal({
             <span>Observaciones</span>
             <textarea rows={3} value={formData.observaciones} onChange={(event) => handleChange('observaciones', event.target.value)} readOnly={isViewMode} />
           </label>
+
+          <h4 className='full-width vx-form-section-title'>Cambio de aceite</h4>
 
           <label className='full-width maintenance-checkbox-row'>
             <span>Este mantenimiento fue un cambio de aceite</span>
@@ -357,7 +374,7 @@ export default function GlobalMaintenanceRecordModal({
 
               <div className='full-width maintenance-help-note'>
                 {formData.usar_kilometraje_base_manual
-                  ? 'El kilometraje base se guardara manualmente para este cambio de aceite.'
+                  ? 'El kilometraje base se guardará manualmente para este cambio de aceite.'
                   : autoDetectedMileage !== null
                     ? `Se tomará el kilometraje ${Number(autoDetectedMileage).toLocaleString('es-MX')} km de la carga de diesel más reciente anterior o igual a la fecha.`
                     : 'Si no existe una carga de diesel previa para esa fecha, el sistema te pedirá capturarlo manualmente.'}
@@ -365,23 +382,20 @@ export default function GlobalMaintenanceRecordModal({
             </>
           ) : null}
 
-          {selectedVehicle ? (
-            <div className='full-width maintenance-vehicle-preview'>
-              <strong>{selectedVehicle.placa || '-'}</strong>
-              <span>{selectedVehicle.numero_economico || '-'} · {selectedVehicle.descripcion || selectedVehicle.propietario_nombre || 'Sin descripcion'}</span>
-            </div>
-          ) : null}
-
           {!isViewMode && (
-            <label className='full-width'>
-              <span>Documentos adjuntos</span>
-              <input type='file' multiple onChange={handleFileChange} />
-            </label>
+            <>
+              <h4 className='full-width vx-form-section-title'>Adjuntos</h4>
+              <label className='full-width'>
+                <span>Documentos adjuntos</span>
+                <input type='file' multiple onChange={handleFileChange} />
+                <small className='vx-field-hint'>Máximo 25 MB por archivo.</small>
+              </label>
+            </>
           )}
         </div>
 
         {validationMessage ? (
-          <div className='global-gasoline-validation'>{validationMessage}</div>
+          <div className='global-gasoline-validation' role='alert'>{validationMessage}</div>
         ) : null}
 
         {existingFiles.length > 0 && (
@@ -422,7 +436,7 @@ export default function GlobalMaintenanceRecordModal({
             <>
               <button type='button' className='secondary-btn' onClick={onClose}>Cancelar</button>
               <button type='button' className='primary-btn' onClick={handleSubmit} disabled={loading}>
-                {loading ? 'Guardando...' : 'Guardar'}
+                {loading ? 'Guardando…' : 'Guardar'}
               </button>
             </>
           )}

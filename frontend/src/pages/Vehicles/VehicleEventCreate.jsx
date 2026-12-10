@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LuArrowLeft } from 'react-icons/lu';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { mockVehicles } from '../../data/mockData';
 import NotificationModal from '../../components/Notifications/NotificationModal';
@@ -47,17 +48,17 @@ export default function VehicleEventCreate() {
   return (
     <div className='vehicle-event-create'>
       <div className='form-header'>
-        <Link to={`/vehicles/${id}`} className='btn btn-outline'>← Volver</Link>
+        <Link to={`/vehicles/${id}`} className='btn btn-outline'><LuArrowLeft aria-hidden='true' /> Volver</Link>
         <div>
           <h1>Registrar Evento</h1>
-          <p className='subtitle'>Vehiculo: {vehicle?.plate}</p>
+          <p className='subtitle'>Vehículo: {vehicle?.plate}</p>
         </div>
       </div>
 
       {submitted && (
         <NotificationModal
           type='success'
-          title='Exito'
+          title='Éxito'
           message='Evento registrado correctamente'
           onClose={() => setSubmitted(false)}
         />
@@ -121,7 +122,7 @@ export default function VehicleEventCreate() {
           </div>
 
           <div className='form-group'>
-            <label htmlFor='description'>Descripcion</label>
+            <label htmlFor='description'>Descripción</label>
             <textarea
               id='description'
               name='description'

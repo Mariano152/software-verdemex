@@ -1,4 +1,30 @@
-import { query } from '../config/database.js';
+import pool, { query } from '../config/database.js';
+
+/** Ejecuta fn(client) dentro de BEGIN/COMMIT; ROLLBACK si falla. */
+const withTransaction = async (fn) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+};
+
+// Filtro opcional por vendedores: devuelve el fragmento SQL y agrega el parámetro.
+const sellerFilter = (column, sellerIds, values) => {
+  if (!Array.isArray(sellerIds)) return '';
+  values.push(sellerIds.map(Number));
+  return `AND ${column} = ANY($${values.length}::int[])`;
+};
+
+const activeUnlock = (alias = '') => { const p = alias ? alias + '.' : ''; return `${p}revoked_at IS NULL AND (${p}expires_at IS NULL OR ${p}expires_at > NOW())`; };
+const ACTIVE_UNLOCK = activeUnlock();
 
 export const forecastModel = {
   async getOrCreatePeriod(year, month) {
@@ -10,11 +36,17 @@ export const forecastModel = {
     return result.rows[0];
   },
 
+  /** Periodo existente o null (las lecturas no crean filas). */
+  async findPeriod(year, month) {
+    const result = await query('SELECT * FROM forecast_periods WHERE year=$1 AND month=$2', [year, month]);
+    return result.rows[0] || null;
+  },
+
   async setPeriodLock(year, month, locked, userId) {
     const period = await this.getOrCreatePeriod(year, month);
     const result = await query(
       `UPDATE forecast_periods SET is_locked=$1, locked_at=CASE WHEN $1 THEN NOW() ELSE NULL END,
-       locked_by=CASE WHEN $1 THEN $2 ELSE NULL END, updated_at=NOW() WHERE id=$3 RETURNING *`,
+       locked_by=CASE WHEN $1 THEN $2::int ELSE NULL END, updated_at=NOW() WHERE id=$3 RETURNING *`,
       [locked, userId, period.id]
     );
     return result.rows[0];
@@ -28,10 +60,18 @@ export const forecastModel = {
     return result.rows;
   },
 
-  async listForecasts(periodId, sellerUserId = null) {
+  /** Administradores activos (para saber quién puede reabrir el forecast); el filtro por permiso se hace en JS. */
+  async listAdminAccounts() {
+    const result = await query(
+      `SELECT id, first_name, last_name, email, role, permissions FROM users WHERE role = 'admin' AND deleted_at IS NULL ORDER BY first_name, last_name`
+    );
+    return result.rows;
+  },
+
+  async listForecasts(periodId, sellerIds = null) {
+    if (!periodId) return [];
     const values = [periodId];
-    const seller = sellerUserId ? `AND f.seller_user_id=$2` : '';
-    if (sellerUserId) values.push(sellerUserId);
+    const seller = sellerFilter('f.seller_user_id', sellerIds, values);
     const result = await query(
       `SELECT f.*, u.first_name, u.last_name, u.odoo_user_id
        FROM forecast_entries f JOIN users u ON u.id=f.seller_user_id
@@ -40,39 +80,167 @@ export const forecastModel = {
     return result.rows;
   },
 
-  async upsertForecast({ periodId, sellerUserId, partnerId, customerName, amount, updatedBy }) {
+  /** Forecast del periodo de todos los vendedores (para la lista de clientes sin asignación). */
+  async listPeriodCaptures(periodId) {
+    if (!periodId) return [];
     const result = await query(
-      `INSERT INTO forecast_entries (period_id,seller_user_id,odoo_partner_id,customer_name,amount,updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       ON CONFLICT (period_id,seller_user_id,odoo_partner_id) DO UPDATE
-       SET customer_name=EXCLUDED.customer_name, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
-       RETURNING *`, [periodId, sellerUserId, partnerId, customerName, amount, updatedBy]
+      `SELECT f.seller_user_id, f.odoo_partner_id, f.amount, u.first_name, u.last_name
+       FROM forecast_entries f JOIN users u ON u.id=f.seller_user_id WHERE f.period_id=$1`, [periodId]
     );
-    return result.rows[0];
+    return result.rows;
   },
 
-  async listWhatIf(from, to, sellerUserId = null) {
+  /** Guarda en lote (una sola sentencia, atómica) las capturas de un vendedor. */
+  async upsertForecasts({ periodId, sellerUserId, entries, updatedBy }) {
+    const result = await query(
+      `INSERT INTO forecast_entries (period_id,seller_user_id,odoo_partner_id,customer_name,amount,updated_by)
+       SELECT $1, $2, e.partner_id, e.customer_name, e.amount, $6
+       FROM unnest($3::int[], $4::varchar[], $5::numeric[]) AS e(partner_id, customer_name, amount)
+       ON CONFLICT (period_id,seller_user_id,odoo_partner_id) DO UPDATE
+       SET customer_name=EXCLUDED.customer_name, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+       RETURNING *`,
+      [periodId, sellerUserId, entries.map((e) => e.partnerId), entries.map((e) => e.customerName.slice(0, 300)), entries.map((e) => e.amount), updatedBy]
+    );
+    return result.rows;
+  },
+
+  async listWhatIf(from, to, sellerIds = null) {
     const values = [from, to];
-    let seller = '';
-    if (sellerUserId) { values.push(sellerUserId); seller = `AND w.seller_user_id=$3`; }
+    const seller = sellerFilter('w.seller_user_id', sellerIds, values);
     const result = await query(
       `SELECT w.*, u.first_name, u.last_name, u.odoo_user_id
        FROM what_if_commitments w JOIN users u ON u.id=w.seller_user_id
        WHERE w.week_start BETWEEN $1 AND $2 ${seller}
        ORDER BY w.week_start DESC, u.first_name, w.customer_name`, values
     );
+    return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
+  },
+
+  async upsertWhatIfs({ sellerUserId, weekStart, entries, updatedBy }) {
+    const result = await query(
+      `INSERT INTO what_if_commitments (seller_user_id,odoo_partner_id,customer_name,week_start,amount,updated_by)
+       SELECT $1, e.partner_id, e.customer_name, $5::date, e.amount, $6
+       FROM unnest($2::int[], $3::varchar[], $4::numeric[]) AS e(partner_id, customer_name, amount)
+       ON CONFLICT (seller_user_id,odoo_partner_id,week_start) DO UPDATE
+       SET customer_name=EXCLUDED.customer_name, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+       RETURNING *`,
+      [sellerUserId, entries.map((e) => e.partnerId), entries.map((e) => e.customerName.slice(0, 300)), entries.map((e) => e.amount), weekStart, updatedBy]
+    );
+    return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
+  },
+
+  // ---------- Reaperturas (tablas de la migración 041) ----------
+
+  async listActiveForecastUnlocks(periodId, sellerIds = null) {
+    if (!periodId) return [];
+    const values = [periodId];
+    const seller = sellerFilter('fu.seller_user_id', sellerIds, values);
+    const result = await query(
+      `SELECT fu.*, 'forecast' AS type, u.first_name, u.last_name, g.first_name AS granted_by_first_name, g.last_name AS granted_by_last_name
+       FROM forecast_unlocks fu JOIN users u ON u.id=fu.seller_user_id LEFT JOIN users g ON g.id=fu.granted_by
+       WHERE fu.period_id=$1 AND ${activeUnlock('fu')} ${seller}
+       ORDER BY fu.granted_at DESC`, values
+    );
     return result.rows;
   },
 
-  async upsertWhatIf({ sellerUserId, partnerId, customerName, weekStart, amount, updatedBy }) {
+  /** Reaperturas de what-if activas; minWeek limita a la ventana de semanas que se pueden consultar. */
+  async listActiveWhatIfUnlocks(sellerIds = null, minWeek = null) {
+    const values = [];
+    const seller = sellerFilter('wu.seller_user_id', sellerIds, values);
+    let week = '';
+    if (minWeek) { values.push(minWeek); week = `AND wu.week_start >= $${values.length}::date`; }
     const result = await query(
-      `INSERT INTO what_if_commitments (seller_user_id,odoo_partner_id,customer_name,week_start,amount,updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       ON CONFLICT (seller_user_id,odoo_partner_id,week_start) DO UPDATE
-       SET customer_name=EXCLUDED.customer_name, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
-       RETURNING *`, [sellerUserId, partnerId, customerName, weekStart, amount, updatedBy]
+      `SELECT wu.*, 'what-if' AS type, u.first_name, u.last_name, g.first_name AS granted_by_first_name, g.last_name AS granted_by_last_name
+       FROM what_if_unlocks wu JOIN users u ON u.id=wu.seller_user_id LEFT JOIN users g ON g.id=wu.granted_by
+       WHERE ${activeUnlock('wu')} ${seller} ${week}
+       ORDER BY wu.granted_at DESC`, values
     );
-    return result.rows[0];
+    return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
+  },
+
+  /**
+   * Reabre el forecast de un periodo para un vendedor. En una transacción con candado por (periodo, vendedor):
+   * dos solicitudes simultáneas se ejecutan una tras otra y nunca queda más de una reapertura activa.
+   */
+  async grantForecastUnlock({ periodId, sellerUserId, grantedBy, expiresAt }) {
+    return withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast_unlock:${periodId}:${sellerUserId}`]);
+      await client.query(
+        `UPDATE forecast_unlocks SET revoked_at=NOW(), revoked_by=$3
+         WHERE period_id=$1 AND seller_user_id=$2 AND ${ACTIVE_UNLOCK}`,
+        [periodId, sellerUserId, grantedBy]
+      );
+      const result = await client.query(
+        `INSERT INTO forecast_unlocks (period_id, seller_user_id, granted_by, expires_at)
+         VALUES ($1, $2, $3, $4) RETURNING *, 'forecast' AS type`,
+        [periodId, sellerUserId, grantedBy, expiresAt]
+      );
+      return result.rows[0];
+    });
+  },
+
+  async grantWhatIfUnlock({ sellerUserId, weekStart, grantedBy, expiresAt }) {
+    const row = await withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`what_if_unlock:${weekStart}:${sellerUserId}`]);
+      await client.query(
+        `UPDATE what_if_unlocks SET revoked_at=NOW(), revoked_by=$3
+         WHERE seller_user_id=$1 AND week_start=$2::date AND ${ACTIVE_UNLOCK}`,
+        [sellerUserId, weekStart, grantedBy]
+      );
+      const result = await client.query(
+        `INSERT INTO what_if_unlocks (seller_user_id, week_start, granted_by, expires_at)
+         VALUES ($1, $2::date, $3, $4) RETURNING *, 'what-if' AS type`,
+        [sellerUserId, weekStart, grantedBy, expiresAt]
+      );
+      return result.rows[0];
+    });
+    return row ? { ...row, week_start: toDateString(row.week_start) } : row;
+  },
+
+  /**
+   * "Cerrar ahora": revoca TODAS las reaperturas activas de la misma llave que la indicada
+   * ((periodo, vendedor) o (semana, vendedor)). Devuelve la primera fila revocada o null si no había activas.
+   */
+  async revokeUnlock(type, id, revokedBy) {
+    const isForecast = type === 'forecast';
+    const table = isForecast ? 'forecast_unlocks' : 'what_if_unlocks';
+    const key = isForecast ? 'period_id, seller_user_id' : 'seller_user_id, week_start';
+    const result = await query(
+      `UPDATE ${table} SET revoked_at=NOW(), revoked_by=$2
+       WHERE ${ACTIVE_UNLOCK} AND (${key}) IN (SELECT ${key} FROM ${table} WHERE id=$1)
+       RETURNING *`,
+      [id, revokedBy]
+    );
+    const row = result.rows.find((r) => Number(r.id) === Number(id)) || result.rows[0] || null;
+    return row && !isForecast ? { ...row, week_start: toDateString(row.week_start), revokedCount: result.rowCount } : (row ? { ...row, revokedCount: result.rowCount } : null);
+  },
+
+  /** Busca una reapertura (activa o no) para conocer su vendedor/periodo antes de revocarla (bitácora). */
+  async findUnlock(type, id) {
+    const table = type === 'forecast' ? 'forecast_unlocks' : 'what_if_unlocks';
+    const result = await query(
+      `SELECT t.*, u.first_name, u.last_name FROM ${table} t JOIN users u ON u.id=t.seller_user_id WHERE t.id=$1`, [id]
+    );
+    const row = result.rows[0];
+    return row && row.week_start ? { ...row, week_start: toDateString(row.week_start) } : (row || null);
+  },
+
+  /** Al cerrar el mes para todos, se cierran también sus reaperturas individuales. */
+  async revokeForecastUnlocksForPeriod(periodId, revokedBy) {
+    const result = await query(
+      `UPDATE forecast_unlocks SET revoked_at=NOW(), revoked_by=$2 WHERE period_id=$1 AND ${ACTIVE_UNLOCK} RETURNING id`,
+      [periodId, revokedBy]
+    );
+    return result.rowCount;
   }
 };
 
+function toDateString(value) {
+  if (!value) return value;
+  if (value instanceof Date) {
+    // pg convierte DATE a medianoche local: se usan los componentes locales.
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+  }
+  return String(value).slice(0, 10);
+}

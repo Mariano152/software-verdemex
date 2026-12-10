@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import './DriverDocumentsSection.css';
+import { fetchAuthorizedFile } from '../../lib/downloadToken';
 
 const EMPTY_FORM = {
   nombre: '',
@@ -49,6 +51,7 @@ export default function DriverHistoryModal({
   const [isSaving, setIsSaving] = useState(false);
   const [internalMode, setInternalMode] = useState(mode);
   const [errorMessage, setErrorMessage] = useState('');
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -79,6 +82,8 @@ export default function DriverHistoryModal({
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [internalMode, record?.id]);
 
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
+
   const isViewMode = !isNew && internalMode === 'view';
 
   const summaryCards = useMemo(() => ([
@@ -101,9 +106,8 @@ export default function DriverHistoryModal({
   };
 
   const handleDownload = async (fileInfo) => {
-    const token = localStorage.getItem('authToken');
-    const separator = fileInfo.download_url.includes('?') ? '&' : '?';
-    const response = await fetch(`${fileInfo.download_url}${separator}downloadToken=${encodeURIComponent(token || '')}`);
+    // La sesión va en el encabezado Authorization, nunca en la URL.
+    const response = await fetchAuthorizedFile(fileInfo.download_url);
 
     if (!response.ok) {
       throw new Error('No se pudo descargar el archivo');
@@ -160,7 +164,7 @@ export default function DriverHistoryModal({
     <div
       ref={overlayRef}
       className="document-modal-overlay"
-      onClick={onClose}
+      role="presentation"
       onDragOver={(event) => {
         if (isViewMode) return;
         event.preventDefault();
@@ -174,10 +178,10 @@ export default function DriverHistoryModal({
         addFiles(Array.from(event.dataTransfer.files || []));
       }}
     >
-      <div ref={modalRef} className="document-modal-shell" onClick={(event) => event.stopPropagation()}>
+      <div ref={modalRef} className="document-modal-shell" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <div className="document-modal-header">
           <div>
-            <h3>{isNew ? 'Nuevo registro de historial' : isViewMode ? 'Detalle del historial' : 'Editar historial'}</h3>
+            <h3 id={titleId}>{isNew ? 'Nuevo registro de historial' : isViewMode ? 'Detalle del historial' : 'Editar historial'}</h3>
             <p>Conductor {driverId}</p>
           </div>
           <button type="button" className="document-close-btn" onClick={onClose}>Cerrar</button>
@@ -194,7 +198,7 @@ export default function DriverHistoryModal({
 
         {errorMessage && (
           <div className="document-files-block" style={{ marginTop: '0', paddingTop: '0', borderTop: 'none' }}>
-            <div className="document-file-card" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
+            <div className="document-file-card" role="alert" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
               <strong style={{ color: '#991b1b' }}>Error</strong>
               <span style={{ color: '#7f1d1d', marginTop: '6px', display: 'block' }}>{errorMessage}</span>
             </div>
@@ -209,7 +213,7 @@ export default function DriverHistoryModal({
               value={formData.nombre}
               onChange={(event) => handleChange('nombre', event.target.value)}
               readOnly={isViewMode}
-              placeholder="Ej. Lesion en mano derecha"
+              placeholder="Ej. Lesión en mano derecha"
             />
           </label>
 
@@ -224,7 +228,7 @@ export default function DriverHistoryModal({
           </label>
 
           <label className="full-width">
-            <span>Descripcion</span>
+            <span>Descripción</span>
             <textarea
               rows={5}
               value={formData.descripcion}
@@ -237,8 +241,9 @@ export default function DriverHistoryModal({
 
         {!isViewMode && (
           <div className={`document-files-block document-upload-area ${isDragging ? 'dragging' : ''}`}>
-            <label className="document-upload-label">
+            <label htmlFor="driver-historial-files" className="document-upload-label">
               <input
+                id="driver-historial-files"
                 type="file"
                 multiple
                 name="historial"
@@ -247,12 +252,13 @@ export default function DriverHistoryModal({
                   addFiles(files);
                   event.target.value = '';
                 }}
-                hidden
+                className="sr-only"
               />
               <div className="document-upload-copy">
                 <span className="document-upload-icon">Adjuntar archivos</span>
-                <strong>Arrastra archivos aqui o haz clic para seleccionarlos</strong>
+                <strong>Arrastra archivos aquí o haz clic para seleccionarlos</strong>
                 <span>Fotos, PDFs, reportes o cualquier evidencia relacionada</span>
+                <span className="vx-field-hint">Máximo 25 MB por archivo.</span>
               </div>
             </label>
           </div>
@@ -312,7 +318,7 @@ export default function DriverHistoryModal({
               )}
               <button type="button" className="document-secondary-btn" onClick={onClose}>Cancelar</button>
               <button type="button" className="document-primary-btn" onClick={handleSubmit} disabled={isSaving}>
-                {isSaving ? 'Guardando...' : 'Guardar'}
+                {isSaving ? 'Guardando…' : 'Guardar'}
               </button>
             </>
           )}

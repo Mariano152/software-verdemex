@@ -1,4 +1,5 @@
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { LuArrowLeft, LuClipboardList, LuFolderOpen, LuHistory, LuPencil, LuQrCode, LuSettings } from 'react-icons/lu';
 import { mockVehicles } from '../../data/mockData';
 import './VehicleDetail.css';
 
@@ -22,18 +23,18 @@ export default function VehicleDetail() {
 
   const getStatusColor = (status) => {
     switch(status) {
-      case 'En ruta': return '#27ae60';
-      case 'Disponible': return '#3498db';
-      case 'Mantenimiento': return '#f39c12';
-      case 'Inactivo': return '#e74c3c';
-      default: return '#2d7a3e';
+      case 'En ruta': return 'var(--color-success)';
+      case 'Disponible': return 'var(--color-primary-strong)';
+      case 'Mantenimiento': return 'var(--color-warning-text)';
+      case 'Inactivo': return 'var(--color-danger)';
+      default: return 'var(--color-primary-dark)';
     }
   };
 
   return (
     <div className="vehicle-detail">
       <div className="detail-header">
-        <Link to="/vehicles" className="btn btn-outline">← Volver</Link>
+        <Link to="/vehicles" className="btn btn-outline"><LuArrowLeft aria-hidden="true" /> Volver</Link>
       </div>
 
       {/* Tarjeta Principal */}
@@ -51,13 +52,13 @@ export default function VehicleDetail() {
               className="btn btn-secondary"
               onClick={() => navigate(`/vehicles/${id}/edit`)}
             >
-              ✏️ Editar
+              <LuPencil aria-hidden="true" /> Editar
             </button>
             <button 
               className="btn btn-outline"
               onClick={() => navigate(`/vehicles/${id}/history`)}
             >
-              📋 Historial
+              <LuHistory aria-hidden="true" /> Historial
             </button>
           </div>
         </div>
@@ -98,11 +99,11 @@ export default function VehicleDetail() {
           <div className="detail-items">
             <div className="detail-item">
               <span className="label">Capacidad</span>
-              <span className="value">{vehicle.capacity.toLocaleString()} kg</span>
+              <span className="value">{Number(vehicle.capacity || 0).toLocaleString('es-MX')} kg</span>
             </div>
             <div className="detail-item">
               <span className="label">Kilometraje</span>
-              <span className="value">{vehicle.mileage.toLocaleString()} km</span>
+              <span className="value">{Number(vehicle.mileage || 0).toLocaleString('es-MX')} km</span>
             </div>
             <div className="detail-item">
               <span className="label">Combustible</span>
@@ -150,28 +151,28 @@ export default function VehicleDetail() {
             className="option-btn"
             onClick={() => navigate(`/vehicles/${id}/file`)}
           >
-            <span className="option-icon">📁</span>
+            <span className="option-icon" aria-hidden="true"><LuFolderOpen /></span>
             <span className="option-text">Expediente</span>
           </button>
           <button 
             className="option-btn"
             onClick={() => navigate(`/vehicles/${id}/event`)}
           >
-            <span className="option-icon">⚙️</span>
+            <span className="option-icon" aria-hidden="true"><LuSettings /></span>
             <span className="option-text">Nuevo Evento</span>
           </button>
           <button 
             className="option-btn"
             onClick={() => navigate(`/vehicles/${id}/history`)}
           >
-            <span className="option-icon">📋</span>
+            <span className="option-icon" aria-hidden="true"><LuClipboardList /></span>
             <span className="option-text">Historial de Estado</span>
           </button>
           <button 
             className="option-btn"
             onClick={() => navigate(`/vehicles/${id}/qr`)}
           >
-            <span className="option-icon">📱</span>
+            <span className="option-icon" aria-hidden="true"><LuQrCode /></span>
             <span className="option-text">Código QR</span>
           </button>
         </div>

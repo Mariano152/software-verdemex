@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import NotificationModal from '../../components/Notifications/NotificationModal';
+import { LuContainer, LuPlus, LuSearchX } from 'react-icons/lu';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
+import FilterPanel from '../../components/FilterPanel/FilterPanel';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import { getFuelTypeLabel } from '../../constants/fuelTypes';
 import '../../components/Notifications/NotificationModal.css';
@@ -69,6 +73,12 @@ export default function InventoryDashboard() {
   const [historyRecords, setHistoryRecords] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
+  const historyOverlayRef = useRef(null);
+  const historyModalRef = useRef(null);
+  const historyTitleId = useId();
+  const closeHistoryModal = useCallback(() => setHistoryModalOpen(false), []);
+
+  useDialogA11y({ isOpen: historyModalOpen, onClose: closeHistoryModal, dialogRef: historyModalRef, overlayRef: historyOverlayRef });
 
   const fetchData = useCallback(async ({ showLoader = true } = {}) => {
     try {
@@ -274,7 +284,7 @@ export default function InventoryDashboard() {
     await fetchData({ showLoader: false });
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: pipaId ? 'Pipa actualizada correctamente' : 'Pipa registrada correctamente'
     });
   };
@@ -301,7 +311,7 @@ export default function InventoryDashboard() {
     await fetchData({ showLoader: false });
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Pipa eliminada correctamente'
     });
   };
@@ -333,7 +343,7 @@ export default function InventoryDashboard() {
     await fetchData({ showLoader: false });
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: recordId ? 'Registro actualizado correctamente' : 'Registro creado correctamente'
     });
   };
@@ -360,7 +370,7 @@ export default function InventoryDashboard() {
     await fetchData({ showLoader: false });
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Registro eliminado correctamente'
     });
   };
@@ -398,69 +408,85 @@ export default function InventoryDashboard() {
 
   if (loading) {
     return (
-      <div className='gasoline-dashboard-state'>
-        <div className='spinner' />
-        <p>Cargando inventario de pipas...</p>
+      <div className='maintenance-section fuel-ops-page'>
+        <PageSkeleton tiles={4} panels={2} rows={0} label='Cargando inventario de pipas…' />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className='gasoline-dashboard-state gasoline-dashboard-error'>
-        <p>{error}</p>
-        <button type='button' className='maintenance-add-btn' onClick={() => fetchData()}>
-          Reintentar
-        </button>
+      <div className='maintenance-section fuel-ops-page'>
+        <PageState
+          variant='error'
+          boxed
+          title='No pudimos cargar el inventario'
+          text={error}
+          action={(
+            <button type='button' className='btn btn-primary' onClick={() => fetchData()}>
+              Reintentar
+            </button>
+          )}
+        />
       </div>
     );
   }
 
+  const activePipaFilterCount = [pipaFilters.search.trim(), pipaFilters.fuelType !== 'todos'].filter(Boolean).length;
+  const activeRecordFilterCount = [
+    recordFilters.search.trim(),
+    recordFilters.pipaId !== 'todos',
+    recordFilters.fuelType !== 'todos',
+    recordFilters.dateFrom,
+    recordFilters.dateTo
+  ].filter(Boolean).length;
+  const clearPipaFilters = () => setPipaFilters({ search: '', fuelType: 'todos' });
+  const clearRecordFilters = () => setRecordFilters({ search: '', pipaId: 'todos', fuelType: 'todos', dateFrom: '', dateTo: '' });
+
   return (
-    <div className='maintenance-section gasoline-dashboard inventory-dashboard'>
-      <div className='section-header'>
-        <div className='header-left'>
-          <div className='header-info'>
-            <h2>Inventario</h2>
-            <p className='header-caption'>
-              Controla las pipas registradas, su capacidad maxima y el historial de recargas para conocer los litros disponibles.
-            </p>
-          </div>
-          <div className='inventory-header-actions'>
-            <button type='button' className='maintenance-add-btn maintenance-add-btn-secondary' onClick={openNewPipaModal}>
+    <div className='maintenance-section gasoline-dashboard inventory-dashboard fuel-ops-page'>
+      <PageHeader
+        eyebrow='Combustible'
+        title='Inventario'
+        caption='Controla las pipas registradas, su capacidad máxima y el historial de recargas para conocer los litros disponibles.'
+        actions={(
+          <>
+            <button type='button' className='btn btn-outline' onClick={openNewPipaModal}>
+              <LuPlus aria-hidden='true' />
               Agregar pipa
             </button>
-            <button type='button' className='maintenance-add-btn' onClick={openNewRecordModal}>
+            <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+              <LuPlus aria-hidden='true' />
               Agregar registro
             </button>
-          </div>
-        </div>
-      </div>
+          </>
+        )}
+      />
 
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Resumen</h3>
-            <p>Vista general del inventario actual y la inversion registrada en el filtro activo.</p>
+            <h2>Resumen</h2>
+            <p>Vista general del inventario actual y la inversión registrada en el filtro activo.</p>
           </div>
         </div>
 
         <div className='inventory-summary-grid'>
           <div className='inventory-summary-card'>
             <span>Pipas activas</span>
-            <strong>{formatNumber(summary.totalPipas, 0)}</strong>
+            <strong className='vx-num'>{formatNumber(summary.totalPipas, 0)}</strong>
           </div>
           <div className='inventory-summary-card'>
             <span>Litros actuales</span>
-            <strong>{formatNumber(summary.totalCurrentLiters)} L</strong>
+            <strong className='vx-num'>{formatNumber(summary.totalCurrentLiters)} L</strong>
           </div>
           <div className='inventory-summary-card'>
             <span>Capacidad total</span>
-            <strong>{formatNumber(summary.totalCapacity)} L</strong>
+            <strong className='vx-num'>{formatNumber(summary.totalCapacity)} L</strong>
           </div>
           <div className='inventory-summary-card'>
-            <span>Inversion filtrada</span>
-            <strong>{formatCurrency(summary.filteredInvestment)}</strong>
+            <span>Inversión filtrada</span>
+            <strong className='vx-num'>{formatCurrency(summary.filteredInvestment)}</strong>
           </div>
         </div>
       </div>
@@ -468,14 +494,16 @@ export default function InventoryDashboard() {
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Pipas registradas</h3>
-            <p>Consulta el catalogo de pipas y el nivel actual segun el ultimo registro capturado.</p>
+            <h2>Pipas registradas</h2>
+            <p>Consulta el catálogo de pipas y el nivel actual según el último registro capturado.</p>
           </div>
-          <button type='button' className='maintenance-add-btn' onClick={openNewPipaModal}>
+          <button type='button' className='btn btn-primary' onClick={openNewPipaModal}>
+            <LuPlus aria-hidden='true' />
             Nueva pipa
           </button>
         </div>
 
+        <FilterPanel activeCount={activePipaFilterCount}>
         <div className='inventory-filter-row'>
           <div className='records-search-field'>
             <label htmlFor='inventory-pipa-search'>Buscar</label>
@@ -498,19 +526,36 @@ export default function InventoryDashboard() {
             </select>
           </label>
         </div>
+        {activePipaFilterCount > 0 ? (
+          <div className='fuel-ops-filter-footer'>
+            <span className='vx-num'>{filteredPipas.length} de {pipas.length} pipas</span>
+            <button type='button' className='btn btn-outline btn-sm' onClick={clearPipaFilters}>Limpiar filtros</button>
+          </div>
+        ) : null}
+        </FilterPanel>
 
         <div className='inventory-pipa-grid'>
           {pipas.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>Aun no hay pipas registradas.</p>
-              <button type='button' className='maintenance-add-btn maintenance-add-btn-inline' onClick={openNewPipaModal}>
-                Registrar primera pipa
-              </button>
-            </div>
+            <PageState
+              boxed
+              icon={LuContainer}
+              title='Aún no hay pipas registradas'
+              text='Agrega una pipa con su capacidad máxima para empezar a controlar los litros disponibles.'
+              action={(
+                <button type='button' className='btn btn-primary' onClick={openNewPipaModal}>
+                  <LuPlus aria-hidden='true' />
+                  Registrar primera pipa
+                </button>
+              )}
+            />
           ) : filteredPipas.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>No hay pipas que coincidan con los filtros actuales.</p>
-            </div>
+            <PageState
+              boxed
+              icon={LuSearchX}
+              title='Sin coincidencias'
+              text='No hay pipas que coincidan con los filtros actuales.'
+              action={<button type='button' className='btn btn-outline' onClick={clearPipaFilters}>Limpiar filtros</button>}
+            />
           ) : (
             filteredPipas.map((pipa) => {
               const currentLiters = Number(pipa.litros_actuales || 0);
@@ -518,20 +563,26 @@ export default function InventoryDashboard() {
               const percentage = maxCapacity > 0 ? Math.min(100, (currentLiters / maxCapacity) * 100) : 0;
 
               return (
-                <button key={pipa.id} type='button' className='inventory-pipa-card inventory-pipa-card-clickable' onClick={() => openPipaHistoryModal(pipa)}>
+                <article key={pipa.id} className='inventory-pipa-card inventory-pipa-card-clickable'>
                   <div className='maintenance-record-top'>
                     <div>
-                      <h4>{pipa.nombre}</h4>
+                      <h3>
+                        {/* Enlace "estirado": toda la tarjeta abre el historial sin anidar botones dentro de otro botón. */}
+                        <button type='button' className='inventory-pipa-card-link' onClick={() => openPipaHistoryModal(pipa)}>
+                          {pipa.nombre}
+                          <span className='sr-only'> (ver historial de salidas)</span>
+                        </button>
+                      </h3>
                       <p className='maintenance-record-type'>{getFuelTypeLabel(pipa.tipo_combustible)}</p>
                       <p className='maintenance-record-type'>
-                        Ultima carga: {pipa.ultima_fecha_registro ? formatDate(pipa.ultima_fecha_registro) : 'Sin registros'}
+                        Última carga: {pipa.ultima_fecha_registro ? formatDate(pipa.ultima_fecha_registro) : 'Sin registros'}
                       </p>
                     </div>
                     <div className='maintenance-record-actions'>
-                      <button type='button' className='ghost-btn' onClick={(event) => { event.stopPropagation(); openPipaHistoryModal(pipa); }}>Historial</button>
-                      <button type='button' className='ghost-btn' onClick={(event) => { event.stopPropagation(); openViewPipaModal(pipa); }}>Ver</button>
-                      <button type='button' className='ghost-btn' onClick={(event) => { event.stopPropagation(); openEditPipaModal(pipa); }}>Editar</button>
-                      <button type='button' className='danger-btn' onClick={(event) => { event.stopPropagation(); handleDeletePipa(pipa.id); }}>Eliminar</button>
+                      <button type='button' className='ghost-btn' onClick={() => openPipaHistoryModal(pipa)}>Historial</button>
+                      <button type='button' className='ghost-btn' onClick={() => openViewPipaModal(pipa)}>Ver</button>
+                      <button type='button' className='ghost-btn' onClick={() => openEditPipaModal(pipa)}>Editar</button>
+                      <button type='button' className='danger-btn' onClick={() => handleDeletePipa(pipa.id)}>Eliminar</button>
                     </div>
                   </div>
 
@@ -540,19 +591,27 @@ export default function InventoryDashboard() {
                       <span>Litros actuales</span>
                       <strong>{formatNumber(currentLiters)} L</strong>
                     </div>
-                    <div className='inventory-capacity-track'>
+                    <div
+                      className='inventory-capacity-track'
+                      role='progressbar'
+                      aria-label={`Nivel de ${pipa.nombre}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(percentage)}
+                      aria-valuetext={`${formatNumber(percentage, 1)}% de la capacidad`}
+                    >
                       <div style={{ width: `${percentage}%` }} />
                     </div>
                     <small>{formatNumber(percentage, 1)}% de {formatNumber(maxCapacity)} L</small>
                   </div>
 
                   <div className='inventory-record-grid'>
-                    <div><span className='record-label'>Capacidad maxima</span><strong>{formatNumber(pipa.capacidad_maxima_litros)} L</strong></div>
+                    <div><span className='record-label'>Capacidad máxima</span><strong>{formatNumber(pipa.capacidad_maxima_litros)} L</strong></div>
                     <div><span className='record-label'>Total de registros</span><strong>{formatNumber(pipa.total_registros, 0)}</strong></div>
                     <div><span className='record-label'>Total invertido</span><strong>{formatCurrency(pipa.total_inversion)}</strong></div>
-                    <div><span className='record-label'>Ultimo lugar</span><strong>{pipa.ultimo_lugar_registro || '-'}</strong></div>
+                    <div><span className='record-label'>Último lugar</span><strong>{pipa.ultimo_lugar_registro || '-'}</strong></div>
                   </div>
-                </button>
+                </article>
               );
             })
           )}
@@ -562,14 +621,16 @@ export default function InventoryDashboard() {
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Registros de inventario</h3>
-            <p>Se muestran del mas reciente al mas antiguo para seguir la evolucion de litros y costo por cada recarga.</p>
+            <h2>Registros de inventario</h2>
+            <p>Se muestran del más reciente al más antiguo para seguir la evolución de litros y costo por cada recarga.</p>
           </div>
-          <button type='button' className='maintenance-add-btn' onClick={openNewRecordModal}>
+          <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+            <LuPlus aria-hidden='true' />
             Agregar registro
           </button>
         </div>
 
+        <FilterPanel activeCount={activeRecordFilterCount}>
         <div className='inventory-filter-row'>
           <div className='records-search-field'>
             <label htmlFor='inventory-record-search'>Buscar</label>
@@ -612,19 +673,35 @@ export default function InventoryDashboard() {
             <input type='date' value={recordFilters.dateTo} onChange={(event) => setRecordFilters((current) => ({ ...current, dateTo: event.target.value }))} />
           </label>
         </div>
+        {activeRecordFilterCount > 0 ? (
+          <div className='fuel-ops-filter-footer'>
+            <span className='vx-num'>{filteredRecords.length} de {records.length} registros</span>
+            <button type='button' className='btn btn-outline btn-sm' onClick={clearRecordFilters}>Limpiar filtros</button>
+          </div>
+        ) : null}
+        </FilterPanel>
 
         <div className='maintenance-records-list'>
           {records.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>Aun no hay registros de inventario.</p>
-              <button type='button' className='maintenance-add-btn maintenance-add-btn-inline' onClick={openNewRecordModal}>
-                Registrar primera recarga
-              </button>
-            </div>
+            <PageState
+              boxed
+              title='Aún no hay registros de inventario'
+              text='Registra la primera recarga de una pipa para seguir la evolución de litros y costo.'
+              action={(
+                <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+                  <LuPlus aria-hidden='true' />
+                  Registrar primera recarga
+                </button>
+              )}
+            />
           ) : filteredRecords.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>No hay registros que coincidan con los filtros actuales.</p>
-            </div>
+            <PageState
+              boxed
+              icon={LuSearchX}
+              title='Sin coincidencias'
+              text='No hay registros que coincidan con los filtros actuales.'
+              action={<button type='button' className='btn btn-outline' onClick={clearRecordFilters}>Limpiar filtros</button>}
+            />
           ) : (
             filteredRecords.map((record) => {
               const pricePerLiter = Number(record.litros_comprados || 0) > 0
@@ -635,7 +712,7 @@ export default function InventoryDashboard() {
                 <div key={record.id} className='maintenance-record-card inventory-record-card'>
                   <div className='maintenance-record-top'>
                     <div>
-                      <h4>{record.nombre_pipa_snapshot}</h4>
+                      <h3>{record.nombre_pipa_snapshot}</h3>
                       <p className='maintenance-record-type'>{getFuelTypeLabel(record.tipo_combustible_snapshot)}</p>
                       <p className='maintenance-record-type'>{record.lugar || '-'}</p>
                     </div>
@@ -711,27 +788,27 @@ export default function InventoryDashboard() {
       />
 
       {historyModalOpen ? (
-        <div className='maintenance-modal-overlay' onClick={() => setHistoryModalOpen(false)}>
-          <div className='maintenance-modal inventory-history-modal' onClick={(event) => event.stopPropagation()}>
+        <div ref={historyOverlayRef} className='maintenance-modal-overlay' role='presentation'>
+          <div ref={historyModalRef} className='maintenance-modal inventory-history-modal' role='dialog' aria-modal='true' aria-labelledby={historyTitleId} tabIndex={-1}>
             <div className='maintenance-modal-header'>
               <div>
-                <h3>Historial de salidas de pipa</h3>
+                <h3 id={historyTitleId}>Historial de salidas de pipa</h3>
                 <p>{historyPipa?.nombre || 'Pipa'} - {historyPipa?.tipo_combustible ? getFuelTypeLabel(historyPipa.tipo_combustible) : ''}</p>
               </div>
-              <button type='button' className='maintenance-close-btn' onClick={() => setHistoryModalOpen(false)}>Cerrar</button>
+              <button type='button' className='maintenance-close-btn' onClick={closeHistoryModal}>Cerrar</button>
             </div>
 
             {historyLoading ? (
               <div className='maintenance-empty-state'>
-                <p>Cargando historial...</p>
+                <p role='status'>Cargando historial…</p>
               </div>
             ) : historyError ? (
-              <div className='maintenance-empty-state'>
+              <div className='maintenance-empty-state' role='alert'>
                 <p>{historyError}</p>
               </div>
             ) : historyRecords.length === 0 ? (
               <div className='maintenance-empty-state'>
-                <p>Esta pipa aun no tiene salidas registradas hacia vehiculos.</p>
+                <p>Esta pipa aún no tiene salidas registradas hacia vehículos.</p>
               </div>
             ) : (
               <div className='inventory-consumption-list'>
@@ -751,8 +828,8 @@ export default function InventoryDashboard() {
                           {item.hora_carga ? <small>{String(item.hora_carga).slice(0, 5)}</small> : null}
                         </div>
                         <div>
-                          <span className='record-label'>Vehiculo</span>
-                          <strong>{vehicleLabel || 'Vehiculo sin descripcion'}</strong>
+                          <span className='record-label'>Vehículo</span>
+                          <strong>{vehicleLabel || 'Vehículo sin descripción'}</strong>
                           {item.operador ? <small>Operador: {item.operador}</small> : null}
                         </div>
                         <div>

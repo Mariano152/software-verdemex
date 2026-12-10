@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../../hooks/useDialogA11y';
 import './MaintenanceRecordModal.css';
 
 const EMPTY_FORM = {
@@ -45,6 +46,7 @@ export default function MaintenanceRecordModal({
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [existingFiles, setExistingFiles] = useState([]);
   const [loading, setLoading] = useState(false);
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -85,6 +87,8 @@ export default function MaintenanceRecordModal({
   }, [isOpen, isNew, record]);
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [mode, record?.id]);
+
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
 
   if (!isOpen) return null;
 
@@ -152,21 +156,21 @@ export default function MaintenanceRecordModal({
   };
 
   return (
-    <div ref={overlayRef} className='maintenance-modal-overlay' onClick={onClose}>
-      <div ref={modalRef} className='maintenance-modal' onClick={(event) => event.stopPropagation()}>
+    <div ref={overlayRef} className='maintenance-modal-overlay' role='presentation'>
+      <div ref={modalRef} className='maintenance-modal' role='dialog' aria-modal='true' aria-labelledby={titleId} tabIndex={-1}>
         <div className='maintenance-modal-header'>
           <div>
-            <h3>
+            <h3 id={titleId}>
               {isNew ? 'Nuevo mantenimiento' : isViewMode ? 'Detalle del mantenimiento' : 'Editar mantenimiento'}
             </h3>
-            <p>Vehiculo {vehicleId}</p>
+            <p>Vehículo {vehicleId}</p>
           </div>
           <button type='button' className='maintenance-close-btn' onClick={onClose}>Cerrar</button>
         </div>
 
         <div className='maintenance-modal-grid'>
           <label>
-            <span>Titulo</span>
+            <span>Título</span>
             <input value={formData.titulo} onChange={(e) => handleChange('titulo', e.target.value)} readOnly={isViewMode} />
           </label>
           <label>
@@ -186,7 +190,7 @@ export default function MaintenanceRecordModal({
             <input value={formData.proveedor} onChange={(e) => handleChange('proveedor', e.target.value)} readOnly={isViewMode} />
           </label>
           <label className='full-width'>
-            <span>Descripcion</span>
+            <span>Descripción</span>
             <textarea rows={4} value={formData.descripcion} onChange={(e) => handleChange('descripcion', e.target.value)} readOnly={isViewMode} />
           </label>
           <label className='full-width'>

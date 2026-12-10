@@ -1,15 +1,19 @@
 import { query } from '../config/database.js';
 
 export const userModel = {
+  /**
+   * Busca al usuario para iniciar sesión. Si el identificador parece un correo
+   * (contiene '@') se busca primero por email; si no, primero por username.
+   * Así un username nunca puede "robar" el correo de otra cuenta. La búsqueda
+   * en la otra columna solo se usa como respaldo para datos históricos.
+   */
   async findByIdentifier(identifier) {
-    const result = await query(
-      `SELECT id, email, username, first_name, last_name, password, role, driver_id, odoo_user_id, permissions, created_at
-       FROM users
-       WHERE (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1))
-         AND deleted_at IS NULL`,
-      [identifier]
-    );
-    return result.rows[0];
+    const value = String(identifier || '').trim();
+    if (!value) return undefined;
+    const looksLikeEmail = value.includes('@');
+    const primary = looksLikeEmail ? this.findByEmail : this.findByUsername;
+    const fallback = looksLikeEmail ? this.findByUsername : this.findByEmail;
+    return (await primary.call(this, value)) || (await fallback.call(this, value));
   },
 
   async findByEmail(email) {
@@ -142,6 +146,23 @@ export const userModel = {
     return result.rows.length > 0;
   },
 
+  /**
+   * Indica si el valor ya se usa como email O username de otro usuario
+   * (unicidad cruzada entre ambas columnas).
+   */
+  async identifierInUse(value, excludeId = null) {
+    const params = [value];
+    let sql = 'SELECT id FROM users WHERE (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1)) AND deleted_at IS NULL';
+
+    if (excludeId) {
+      params.push(excludeId);
+      sql += ` AND id <> $${params.length}`;
+    }
+
+    const result = await query(sql, params);
+    return result.rows.length > 0;
+  },
+
   async driverUserExists(driverId, excludeId = null) {
     const params = [driverId];
     let sql = 'SELECT id FROM users WHERE driver_id = $1 AND deleted_at IS NULL';
@@ -153,6 +174,14 @@ export const userModel = {
 
     const result = await query(sql, params);
     return result.rows.length > 0;
+  },
+
+  /** Cuentas activas (de cualquier rol) ya vinculadas a un usuario de Odoo. */
+  async listOdooLinkedUsers() {
+    const result = await query(
+      'SELECT id, first_name, last_name, odoo_user_id FROM users WHERE odoo_user_id IS NOT NULL AND deleted_at IS NULL'
+    );
+    return result.rows;
   },
 
   async odooUserExists(odooUserId, excludeId = null) {

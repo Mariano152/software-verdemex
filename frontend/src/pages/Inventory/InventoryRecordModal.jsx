@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import { getFuelTypeLabel } from '../../constants/fuelTypes';
 import '../Vehicles/Sections/MaintenanceRecordModal.css';
 import '../Gasoline/GlobalGasolineRecordModal.css';
@@ -57,6 +58,7 @@ export default function InventoryRecordModal({
   const [existingDocument, setExistingDocument] = useState(null);
   const [loading, setLoading] = useState(false);
   const [validationMessage, setValidationMessage] = useState('');
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -64,7 +66,7 @@ export default function InventoryRecordModal({
     if (!isOpen) return;
 
     if (isNew || !record) {
-      setFormData((current) => ({
+      setFormData(() => ({
         ...EMPTY_FORM,
         pipa_id: pipas[0]?.id || '',
         litros_iniciales: pipas[0] ? String(Number(pipas[0].litros_actuales || 0)) : ''
@@ -92,6 +94,8 @@ export default function InventoryRecordModal({
   }, [isOpen, isNew, pipas, record]);
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [mode, record?.id]);
+
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
 
   const isViewMode = mode === 'view';
   const selectedPipa = useMemo(
@@ -190,7 +194,7 @@ export default function InventoryRecordModal({
 
     const maxCapacity = Number(selectedPipa?.capacidad_maxima_litros || 0);
     if (maxCapacity > 0 && finalLiters > maxCapacity) {
-      setValidationMessage('Los litros finales no pueden superar la capacidad maxima de la pipa.');
+      setValidationMessage('Los litros finales no pueden superar la capacidad máxima de la pipa.');
       return;
     }
 
@@ -231,12 +235,12 @@ export default function InventoryRecordModal({
   };
 
   return (
-    <div className='maintenance-modal-overlay' ref={overlayRef} onMouseDown={(event) => event.target === overlayRef.current && onClose()}>
-      <div className='maintenance-modal global-gasoline-modal' ref={modalRef}>
+    <div className='maintenance-modal-overlay' ref={overlayRef} role='presentation'>
+      <div className='maintenance-modal global-gasoline-modal' ref={modalRef} role='dialog' aria-modal='true' aria-labelledby={titleId} tabIndex={-1}>
         <div className='maintenance-modal-header'>
           <div>
-            <h3>{isNew ? 'Agregar recarga de pipa' : isViewMode ? 'Detalle de recarga' : 'Editar recarga de pipa'}</h3>
-            <p>Registra el inventario antes y despues de la compra. La capacidad maxima se toma de la pipa seleccionada.</p>
+            <h3 id={titleId}>{isNew ? 'Agregar recarga de pipa' : isViewMode ? 'Detalle de recarga' : 'Editar recarga de pipa'}</h3>
+            <p>Registra el inventario antes y después de la compra. La capacidad máxima se toma de la pipa seleccionada.</p>
           </div>
           <button type='button' className='maintenance-close-btn' onClick={onClose}>Cerrar</button>
         </div>
@@ -247,7 +251,7 @@ export default function InventoryRecordModal({
             <strong>{selectedPipa ? getFuelTypeLabel(selectedPipa.tipo_combustible) : 'Sin pipa'}</strong>
           </div>
           <div>
-            <span>Capacidad maxima</span>
+            <span>Capacidad máxima</span>
             <strong>{selectedPipa ? `${formatNumber(selectedPipa.capacidad_maxima_litros)} L` : '-'}</strong>
           </div>
           <div>
@@ -261,6 +265,8 @@ export default function InventoryRecordModal({
         </div>
 
         <div className='maintenance-modal-grid'>
+          <h4 className='full-width vx-form-section-title'>Pipa y compra</h4>
+
           <label>
             <span>Pipa</span>
             <select value={formData.pipa_id} onChange={(event) => handleChange('pipa_id', event.target.value)} disabled={isViewMode}>
@@ -291,6 +297,8 @@ export default function InventoryRecordModal({
             <input value={formData.proveedor} onChange={(event) => handleChange('proveedor', event.target.value)} readOnly={isViewMode} />
           </label>
 
+          <h4 className='full-width vx-form-section-title'>Litros y costo</h4>
+
           <label>
             <span>Litros iniciales</span>
             <input type='number' min='0' step='0.01' value={formData.litros_iniciales} onChange={(event) => handleChange('litros_iniciales', event.target.value)} readOnly={isViewMode} />
@@ -306,6 +314,8 @@ export default function InventoryRecordModal({
             <input type='number' min='0' step='0.01' value={formData.costo_total_compra} onChange={(event) => handleChange('costo_total_compra', event.target.value)} readOnly={isViewMode} />
           </label>
 
+          <h4 className='full-width vx-form-section-title'>Notas y documento</h4>
+
           <label className='full-width'>
             <span>Observaciones</span>
             <textarea rows='4' value={formData.observaciones} onChange={(event) => handleChange('observaciones', event.target.value)} readOnly={isViewMode} />
@@ -319,11 +329,12 @@ export default function InventoryRecordModal({
                 name='documento'
                 onChange={(event) => setSelectedDocument(event.target.files?.[0] || null)}
               />
+              <small className='vx-field-hint'>Máximo 25 MB por archivo.</small>
             </label>
           ) : null}
         </div>
 
-        {validationMessage ? <div className='global-gasoline-validation'>{validationMessage}</div> : null}
+        {validationMessage ? <div className='global-gasoline-validation' role='alert'>{validationMessage}</div> : null}
 
         {existingDocument ? (
           <div className='maintenance-files-block'>
@@ -351,14 +362,14 @@ export default function InventoryRecordModal({
         <div className='maintenance-modal-actions'>
           {isViewMode ? (
             <>
-              <button type='button' className='secondary-btn' onClick={() => onEdit?.(record)}>Editar</button>
               <button type='button' className='danger-btn-modal' onClick={() => onDelete?.(record?.id)}>Eliminar</button>
+              <button type='button' className='primary-btn' onClick={() => onEdit?.(record)}>Editar</button>
             </>
           ) : (
             <>
               {!isNew ? <button type='button' className='danger-btn-modal' onClick={() => onDelete?.(record?.id)} disabled={loading}>Eliminar</button> : null}
               <button type='button' className='secondary-btn' onClick={onClose} disabled={loading}>Cancelar</button>
-              <button type='button' className='primary-btn' onClick={handleSubmit} disabled={loading}>{loading ? 'Guardando...' : 'Guardar'}</button>
+              <button type='button' className='primary-btn' onClick={handleSubmit} disabled={loading}>{loading ? 'Guardando…' : 'Guardar'}</button>
             </>
           )}
         </div>

@@ -1,5 +1,6 @@
 import { normalizeFuelType, VALID_FUEL_TYPES } from '../constants/fuelTypes.js';
 import { inventoryModel } from '../models/inventoryModel.js';
+import { setFileHeaders } from '../utils/fileTypes.js';
 
 const normalizeText = (value) => String(value || '').trim();
 const normalizeNullableText = (value) => {
@@ -128,8 +129,7 @@ export const inventoryController = {
 
       console.error('Error listando pipas:', error);
       res.status(500).json({
-        message: 'Error al listar pipas',
-        error: error.message
+        message: 'Error al listar pipas'
       });
     }
   },
@@ -155,8 +155,7 @@ export const inventoryController = {
 
       console.error('Error obteniendo pipa:', error);
       res.status(500).json({
-        message: 'Error al obtener la pipa',
-        error: error.message
+        message: 'Error al obtener la pipa'
       });
     }
   },
@@ -189,8 +188,7 @@ export const inventoryController = {
 
       console.error('Error obteniendo historial de consumos de pipa:', error);
       res.status(500).json({
-        message: 'Error al obtener el historial de consumos de la pipa',
-        error: error.message
+        message: 'Error al obtener el historial de consumos de la pipa'
       });
     }
   },
@@ -220,8 +218,7 @@ export const inventoryController = {
 
       console.error('Error creando pipa:', error);
       res.status(500).json({
-        message: 'Error al crear la pipa',
-        error: error.message
+        message: 'Error al crear la pipa'
       });
     }
   },
@@ -260,8 +257,7 @@ export const inventoryController = {
 
       console.error('Error actualizando pipa:', error);
       res.status(500).json({
-        message: 'Error al actualizar la pipa',
-        error: error.message
+        message: 'Error al actualizar la pipa'
       });
     }
   },
@@ -290,8 +286,7 @@ export const inventoryController = {
 
       console.error('Error eliminando pipa:', error);
       res.status(500).json({
-        message: 'Error al eliminar la pipa',
-        error: error.message
+        message: 'Error al eliminar la pipa'
       });
     }
   },
@@ -320,8 +315,7 @@ export const inventoryController = {
 
       console.error('Error listando registros de inventario:', error);
       res.status(500).json({
-        message: 'Error al listar registros de inventario',
-        error: error.message
+        message: 'Error al listar registros de inventario'
       });
     }
   },
@@ -353,8 +347,7 @@ export const inventoryController = {
 
       console.error('Error obteniendo registro de inventario:', error);
       res.status(500).json({
-        message: 'Error al obtener el registro de inventario',
-        error: error.message
+        message: 'Error al obtener el registro de inventario'
       });
     }
   },
@@ -407,8 +400,7 @@ export const inventoryController = {
 
       console.error('Error creando registro de inventario:', error);
       res.status(500).json({
-        message: 'Error al crear el registro de inventario',
-        error: error.message
+        message: 'Error al crear el registro de inventario'
       });
     }
   },
@@ -473,14 +465,13 @@ export const inventoryController = {
         });
       }
 
-      if (String(error.message || '').startsWith('La pipa seleccionada no tiene litros suficientes')) {
+      if (!error?.severity && String(error.message || '').startsWith('La pipa seleccionada no tiene litros suficientes')) {
         return res.status(400).json({ message: error.message });
       }
 
       console.error('Error actualizando registro de inventario:', error);
       res.status(500).json({
-        message: 'Error al actualizar el registro de inventario',
-        error: error.message
+        message: 'Error al actualizar el registro de inventario'
       });
     }
   },
@@ -508,8 +499,7 @@ export const inventoryController = {
 
       console.error('Error eliminando registro de inventario:', error);
       res.status(500).json({
-        message: 'Error al eliminar el registro de inventario',
-        error: error.message
+        message: 'Error al eliminar el registro de inventario'
       });
     }
   },
@@ -528,8 +518,7 @@ export const inventoryController = {
       const fileName = file.documento_nombre_original || 'inventario-pipa.bin';
       const mimeType = file.documento_tipo_mime || 'application/octet-stream';
 
-      res.setHeader('Content-Type', mimeType);
-      res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
+      setFileHeaders(res, { mimeType, fileName, size: file.documento_data?.length, inline: false });
       return res.send(file.documento_data);
     } catch (error) {
       if (error.code === '42P01' || error.code === '42703') {
@@ -540,8 +529,7 @@ export const inventoryController = {
 
       console.error('Error descargando documento de inventario:', error);
       res.status(500).json({
-        message: 'Error al descargar el documento',
-        error: error.message
+        message: 'Error al descargar el documento'
       });
     }
   }

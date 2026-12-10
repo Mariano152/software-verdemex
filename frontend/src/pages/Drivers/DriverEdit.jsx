@@ -100,7 +100,7 @@ export default function DriverEdit() {
       <div className="driver-form-page">
         <div className="card">
           <div className="driver-empty">
-            <p>Cargando conductor...</p>
+            <p role="status">Cargando conductor...</p>
           </div>
         </div>
       </div>
@@ -126,7 +126,7 @@ export default function DriverEdit() {
         <Link to={`/drivers/${id}`} className="btn btn-outline">Volver</Link>
         <div>
           <h1>Editar Conductor</h1>
-          <p>Ajusta la informacion principal del conductor</p>
+          <p>Ajusta la información principal del conductor</p>
         </div>
       </div>
 
@@ -142,7 +142,7 @@ export default function DriverEdit() {
       <div className="card">
         <form onSubmit={handleSubmit}>
           <div className="form-section">
-            <h3>Informacion Base</h3>
+            <h2 className="form-section-title">Información Base</h2>
             <div className="driver-form-grid">
               <div className="full-width">
                 <label htmlFor="imagen">Imagen del conductor</label>
@@ -160,11 +160,11 @@ export default function DriverEdit() {
                 <input id="nombre" name="nombre" value={formData.nombre} onChange={handleChange} required />
               </div>
               <div>
-                <label htmlFor="telefono">Telefono *</label>
+                <label htmlFor="telefono">Teléfono *</label>
                 <input id="telefono" name="telefono" value={formData.telefono} onChange={handleChange} required />
               </div>
               <div>
-                <label htmlFor="numero_seguro_social">Numero de Seguro Social *</label>
+                <label htmlFor="numero_seguro_social">Número de Seguro Social *</label>
                 <input
                   id="numero_seguro_social"
                   name="numero_seguro_social"
@@ -184,7 +184,7 @@ export default function DriverEdit() {
                 />
               </div>
               <div className="full-width">
-                <label htmlFor="descripcion">Descripcion</label>
+                <label htmlFor="descripcion">Descripción</label>
                 <textarea id="descripcion" name="descripcion" value={formData.descripcion} onChange={handleChange} />
               </div>
             </div>
@@ -195,7 +195,7 @@ export default function DriverEdit() {
               Cancelar
             </Link>
             <button type="submit" className="btn btn-primary btn-lg" disabled={saving}>
-              {saving ? 'Guardando...' : 'Guardar Cambios'}
+              {saving ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
         </form>

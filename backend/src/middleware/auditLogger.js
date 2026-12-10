@@ -7,14 +7,41 @@ const MODULES = [
   ['/api/forecast', 'forecast']
 ];
 const ACTIONS = { POST: 'agregar', PUT: 'modificar', PATCH: 'modificar', DELETE: 'eliminar' };
-const SENSITIVE_KEYS = ['password', 'confirmPassword', 'token', 'authorization', 'archivo_data', 'firma_archivo_data'];
+// Campos binarios/pesados que no se guardan en la bitácora.
+const OMITTED_KEYS = ['archivo_data', 'firma_archivo_data'];
+// Cualquier campo cuyo nombre sugiera un secreto se guarda como [REDACTADO].
+const SENSITIVE_KEY_PATTERN = /passw(or)?d|contrase|clave|token|secret|api[_-]?key|authorization|cookie|session|signature/i;
+const SHORT_SECRET_KEY_PATTERN = /(^|[_-])(pin|nip)$/i;
+export const isSensitiveKey = (key) => SENSITIVE_KEY_PATTERN.test(String(key)) || SHORT_SECRET_KEY_PATTERN.test(String(key));
 
-const sanitize = (value, depth = 0) => {
+// Los formularios multipart envían objetos como texto JSON (p. ej. basicInfo):
+// se analizan para redactar sus campos y se vuelven a convertir en texto.
+const looksLikeJson = (value) => /^\s*[[{]/.test(value) && value.length <= 200000;
+
+export const sanitize = (value, depth = 0) => {
   if (depth > 4) return '[contenido anidado]';
   if (value === null || value === undefined || typeof value === 'number' || typeof value === 'boolean') return value;
-  if (typeof value === 'string') return value.length > 1500 ? `${value.slice(0, 1500)}…` : value;
+  if (typeof value === 'string') {
+    if (looksLikeJson(value)) {
+      try {
+        const parsed = JSON.parse(value);
+        if (parsed && typeof parsed === 'object') {
+          const text = JSON.stringify(sanitize(parsed, depth + 1));
+          return text.length > 1500 ? `${text.slice(0, 1500)}…` : text;
+        }
+      } catch {
+        // no es JSON válido: se trata como texto normal
+      }
+    }
+    return value.length > 1500 ? `${value.slice(0, 1500)}…` : value;
+  }
   if (Array.isArray(value)) return value.slice(0, 50).map((item) => sanitize(item, depth + 1));
-  if (typeof value === 'object') return Object.fromEntries(Object.entries(value).filter(([key]) => !SENSITIVE_KEYS.includes(key)).slice(0, 80).map(([key, item]) => [key, sanitize(item, depth + 1)]));
+  if (typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value)
+      .filter(([key]) => !OMITTED_KEYS.includes(key))
+      .slice(0, 80)
+      .map(([key, item]) => [key, isSensitiveKey(key) ? '[REDACTADO]' : sanitize(item, depth + 1)]));
+  }
   return String(value);
 };
 
@@ -57,6 +84,23 @@ export const auditLogger = (req, res, next) => {
     const body = sanitize(req.body || {});
     const files = req.files ? Object.fromEntries(Object.entries(req.files).map(([key, list]) => [key, list.map((file) => ({ name: file.originalname, type: file.mimetype, size: file.size }))])) : undefined;
     const account = req.authUser || req.user;
+    // Un controlador puede dejar un resumen propio (res.locals.audit) para no guardar datos sensibles
+    // (p. ej. cantidades del forecast): se registra el actor, el objetivo y el periodo, sin montos.
+    const summary = res.locals?.audit;
+    if (summary) {
+      const details = sanitize(summary.details || {});
+      auditLogModel.create({
+        userId: req.user.id,
+        userEmail: account.email || req.user.email,
+        username: account.username || req.user.username,
+        userName: [account.first_name || account.firstName, account.last_name || account.lastName].filter(Boolean).join(' ') || account.username || req.user.username,
+        module: moduleEntry[1], action, entityType: moduleEntry[1], entityId: summary.entityId ?? null,
+        title: summary.title || `Registro de ${moduleEntry[1]}`, method: req.method, path: req.originalUrl.split('?')[0], statusCode: res.statusCode,
+        requestData: details, responseData: details,
+        ipAddress: req.ip, userAgent: req.get('user-agent')
+      }).catch((error) => console.error('No se pudo guardar auditoría:', error.message));
+      return;
+    }
     auditLogModel.create({
       userId: req.user.id,
       userEmail: account.email || req.user.email,

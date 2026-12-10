@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import NotificationModal from '../../components/Notifications/NotificationModal';
 import DriverHistoryModal from './DriverHistoryModal';
 import './DriverHistorySection.css';
+import { fetchAuthorizedFile } from '../../lib/downloadToken';
 
 const normalizeText = (value) => String(value || '').trim().toLowerCase();
 
@@ -85,7 +86,7 @@ export default function DriverHistorySection({
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: recordId ? 'Historial actualizado correctamente' : 'Historial creado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
@@ -96,16 +97,15 @@ export default function DriverHistorySection({
     setItems((current) => current.filter((item) => item.id !== recordId));
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Historial eliminado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
   };
 
   const handleDownload = async (fileInfo) => {
-    const token = localStorage.getItem('authToken');
-    const separator = fileInfo.download_url.includes('?') ? '&' : '?';
-    const response = await fetch(`${fileInfo.download_url}${separator}downloadToken=${encodeURIComponent(token || '')}`);
+    // La sesión va en el encabezado Authorization, nunca en la URL.
+    const response = await fetchAuthorizedFile(fileInfo.download_url);
 
     if (!response.ok) {
       throw new Error('No se pudo descargar el archivo');
@@ -142,7 +142,7 @@ export default function DriverHistorySection({
         <div className="maintenance-history-header">
           <div>
             <h3>Registros de historial</h3>
-            <p>Guarda nombre, descripcion y todos los adjuntos necesarios para el expediente del conductor.</p>
+            <p>Guarda nombre, descripción y todos los adjuntos necesarios para el expediente del conductor.</p>
           </div>
           <button type="button" className="maintenance-add-btn" onClick={openNewModal}>
             Agregar historial
@@ -157,7 +157,7 @@ export default function DriverHistorySection({
               type="search"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Nombre o descripcion"
+              placeholder="Nombre o descripción"
             />
           </div>
           <div className="records-search-field">
@@ -183,7 +183,7 @@ export default function DriverHistorySection({
         <div className="maintenance-records-list">
           {items.length === 0 ? (
             <div className="maintenance-empty-state">
-              <p>Aun no hay registros de historial para este conductor.</p>
+              <p>Aún no hay registros de historial para este conductor.</p>
               <button type="button" className="maintenance-add-btn maintenance-add-btn-inline" onClick={openNewModal}>
                 Agregar primer registro
               </button>
@@ -222,8 +222,8 @@ export default function DriverHistorySection({
 
                   <div className="document-record-body">
                     <div>
-                      <span className="record-label">Descripcion</span>
-                      <p>{record.descripcion || 'Sin descripcion'}</p>
+                      <span className="record-label">Descripción</span>
+                      <p>{record.descripcion || 'Sin descripción'}</p>
                     </div>
                   </div>
 

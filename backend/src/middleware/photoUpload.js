@@ -3,6 +3,8 @@ import multer from 'multer';
 // Configurar multer para archivos en memoria
 const storage = multer.memoryStorage();
 
+export const MAX_IMAGE_SIZE_MB = 5;
+
 // Filtro para validar solo imágenes
 const fileFilter = (req, file, cb) => {
   // Tipos MIME permitidos
@@ -11,7 +13,7 @@ const fileFilter = (req, file, cb) => {
   if (allowedMimes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Solo se permiten archivos de imagen (JPEG, PNG, GIF, WebP)'), false);
+    cb(Object.assign(new Error('Solo se permiten imágenes JPEG, PNG, GIF o WebP.'), { isUploadValidationError: true }), false);
   }
 };
 
@@ -20,13 +22,13 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB max
+    fileSize: MAX_IMAGE_SIZE_MB * 1024 * 1024, // 5MB max
     files: 13 // Max 13 fotos
   }
 });
 
 // Middleware para parsear múltiples archivos de foto
-export const photoUploadMiddleware = upload.fields([
+const parseImages = upload.fields([
   { name: 'imagen', maxCount: 1 }, // Imagen principal (RF1)
   { name: 'frente', maxCount: 1 },
   { name: 'parte_trasera', maxCount: 1 },
@@ -42,5 +44,16 @@ export const photoUploadMiddleware = upload.fields([
   { name: 'arnes_y_conectores', maxCount: 1 },
   { name: 'equipo_proteccion_personal', maxCount: 1 }
 ]);
+
+// Anota el límite en el error para que el errorHandler muestre "máximo de 5 MB".
+export const photoUploadMiddleware = (req, res, next) => {
+  parseImages(req, res, (err) => {
+    if (err) {
+      err.maxFileSizeMb = MAX_IMAGE_SIZE_MB;
+      return next(err);
+    }
+    next();
+  });
+};
 
 export default photoUploadMiddleware;

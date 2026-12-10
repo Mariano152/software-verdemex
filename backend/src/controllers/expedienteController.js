@@ -14,8 +14,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error obteniendo expedientes:', error);
       res.status(500).json({
-        message: 'Error al obtener expedientes',
-        error: error.message
+        message: 'Error al obtener expedientes'
       });
     }
   },
@@ -36,8 +35,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error obteniendo expediente:', error);
       res.status(500).json({
-        message: 'Error al obtener expediente',
-        error: error.message
+        message: 'Error al obtener expediente'
       });
     }
   },
@@ -65,8 +63,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error creando expediente:', error);
       res.status(500).json({
-        message: 'Error al crear expediente',
-        error: error.message
+        message: 'Error al crear expediente'
       });
     }
   },
@@ -95,8 +92,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error actualizando expediente:', error);
       res.status(500).json({
-        message: 'Error al actualizar expediente',
-        error: error.message
+        message: 'Error al actualizar expediente'
       });
     }
   },
@@ -125,8 +121,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error creando item:', error);
       res.status(500).json({
-        message: 'Error al crear item',
-        error: error.message
+        message: 'Error al crear item'
       });
     }
   },
@@ -150,8 +145,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error actualizando item:', error);
       res.status(500).json({
-        message: 'Error al actualizar item',
-        error: error.message
+        message: 'Error al actualizar item'
       });
     }
   },
@@ -168,8 +162,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error toggleando item:', error);
       res.status(500).json({
-        message: 'Error al cambiar estado del item',
-        error: error.message
+        message: 'Error al cambiar estado del item'
       });
     }
   },
@@ -186,8 +179,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error eliminando item:', error);
       res.status(500).json({
-        message: 'Error al eliminar item',
-        error: error.message
+        message: 'Error al eliminar item'
       });
     }
   },
@@ -204,8 +196,7 @@ export const expedienteController = {
     } catch (error) {
       console.error('❌ Error eliminando expediente:', error);
       res.status(500).json({
-        message: 'Error al eliminar expediente',
-        error: error.message
+        message: 'Error al eliminar expediente'
       });
     }
   }

@@ -16,7 +16,7 @@ export const getGasolinePerformanceStatus = ({ record, parameters }) => {
       key: 'neutral',
       label: 'Sin evaluar',
       className: 'gasoline-performance-neutral',
-      detail: 'Faltan parametros o datos suficientes'
+      detail: 'Faltan parámetros o datos suficientes'
     };
   }
 
@@ -35,16 +35,16 @@ export const getGasolinePerformanceStatus = ({ record, parameters }) => {
   if (deviationPercentage <= cautionMajor) {
     return {
       key: 'yellow',
-      label: 'Precaucion menor',
+      label: 'Precaución menor',
       className: 'gasoline-performance-yellow',
-      detail: `${efficiency.toLocaleString('es-MX', { maximumFractionDigits: 2 })} km/L con desviacion de ${deviationPercentage.toLocaleString('es-MX', { maximumFractionDigits: 2 })}%`
+      detail: `${efficiency.toLocaleString('es-MX', { maximumFractionDigits: 2 })} km/L con desviación de ${deviationPercentage.toLocaleString('es-MX', { maximumFractionDigits: 2 })}%`
     };
   }
 
   return {
     key: 'red',
-    label: 'Precaucion mayor',
+    label: 'Precaución mayor',
     className: 'gasoline-performance-red',
-    detail: `${efficiency.toLocaleString('es-MX', { maximumFractionDigits: 2 })} km/L con desviacion critica de ${deviationPercentage.toLocaleString('es-MX', { maximumFractionDigits: 2 })}%`
+    detail: `${efficiency.toLocaleString('es-MX', { maximumFractionDigits: 2 })} km/L con desviación crítica de ${deviationPercentage.toLocaleString('es-MX', { maximumFractionDigits: 2 })}%`
   };
 };

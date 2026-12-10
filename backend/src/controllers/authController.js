@@ -5,8 +5,15 @@ import { driverModel } from '../models/driverModel.js';
 import { vehicleModel } from '../models/vehicleModel.js';
 import { isSuperuser } from '../config/permissions.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-const JWT_EXPIRY = process.env.JWT_EXPIRY || '7d';
+import { JWT_ALGORITHM, JWT_EXPIRY, JWT_SECRET } from '../config/jwt.js';
+import { DOWNLOAD_TOKEN_EXPIRY, signDownloadToken } from '../middleware/auth.js';
+import { LOGIN_ACCOUNT_BLOCKED_BODY, loginFailureTracker } from '../utils/loginFailureTracker.js';
+
+const INVALID_CREDENTIALS = 'Usuario o contraseña incorrectos.';
+// Hash bcrypt de relleno: se compara aunque el usuario no exista, para que el
+// tiempo de respuesta no revele qué cuentas existen.
+const DUMMY_PASSWORD_HASH = '$2b$10$L87RtGU0mEBd/tIX696zfuoG4ZHWFyQ67hZmgImLCFCpQrlAeI5S6';
+const SEEDED_SUPERUSER_PASSWORD = 'admin123';
 
 const buildAuthUser = (user) => ({
   id: user.id,
@@ -34,70 +41,48 @@ const buildToken = (user) => jwt.sign(
     isSuperuser: isSuperuser(user)
   },
   JWT_SECRET,
-  { expiresIn: JWT_EXPIRY }
+  { expiresIn: JWT_EXPIRY, algorithm: JWT_ALGORITHM }
 );
 
 export const authController = {
+  // El registro público está deshabilitado: las cuentas solo las crea un
+  // administrador desde POST /api/users (permiso users.manage).
   async register(req, res) {
-    try {
-      const { email, username, password, firstName, lastName } = req.body;
-
-      if (!email || !username || !password || !firstName || !lastName) {
-        return res.status(400).json({ error: 'Missing required fields' });
-      }
-
-      if (password.length < 6) {
-        return res.status(400).json({ error: 'Password must be at least 6 characters' });
-      }
-
-      if (await userModel.findByEmail(email)) {
-        return res.status(409).json({ error: 'Email already registered' });
-      }
-
-      if (await userModel.findByUsername(username)) {
-        return res.status(409).json({ error: 'Username already registered' });
-      }
-
-      const hashedPassword = await bcrypt.hash(password, 10);
-      const newUser = await userModel.create({
-        email,
-        username,
-        firstName,
-        lastName,
-        hashedPassword,
-        role: 'operador'
-      });
-
-      const token = buildToken(newUser);
-
-      res.status(201).json({
-        message: 'User registered successfully',
-        token,
-        user: buildAuthUser(newUser)
-      });
-    } catch (error) {
-      console.error('Register error:', error);
-      res.status(500).json({ error: 'Internal server error' });
-    }
+    return res.status(403).json({
+      error: 'El registro público está deshabilitado. Solicita una cuenta a un administrador.',
+      message: 'El registro público está deshabilitado. Solicita una cuenta a un administrador.'
+    });
   },
 
   async login(req, res) {
     try {
-      const { identifier, email, username, password } = req.body;
+      const { identifier, email, username, password } = req.body || {};
       const loginIdentifier = identifier || username || email;
 
-      if (!loginIdentifier || !password) {
-        return res.status(400).json({ error: 'Username/email and password are required' });
+      if (typeof loginIdentifier !== 'string' || !loginIdentifier.trim() || typeof password !== 'string' || !password) {
+        return res.status(400).json({ error: 'Ingresa tu usuario o correo y tu contraseña.' });
       }
 
-      const user = await userModel.findByIdentifier(loginIdentifier);
+      const user = await userModel.findByIdentifier(loginIdentifier.trim());
       if (!user) {
-        return res.status(401).json({ error: 'Invalid credentials' });
+        await bcrypt.compare(password, DUMMY_PASSWORD_HASH).catch(() => false);
+        return res.status(401).json({ error: INVALID_CREDENTIALS });
       }
 
-      const isPasswordValid = await bcrypt.compare(password, user.password);
+      // Límite por cuenta (id de usuario): username y correo de la misma cuenta comparten contador.
+      if (loginFailureTracker.isBlocked(user.id)) {
+        return res.status(429).json({ ...LOGIN_ACCOUNT_BLOCKED_BODY });
+      }
+
+      const isPasswordValid = await bcrypt.compare(password, user.password || DUMMY_PASSWORD_HASH);
       if (!isPasswordValid) {
-        return res.status(401).json({ error: 'Invalid credentials' });
+        loginFailureTracker.recordFailure(user.id);
+        return res.status(401).json({ error: INVALID_CREDENTIALS });
+      }
+
+      if (isSuperuser(user) && password === SEEDED_SUPERUSER_PASSWORD) {
+        // Nunca se registra la contraseña; solo el aviso.
+        console.warn('[SEGURIDAD] La cuenta principal sigue usando la contraseña inicial de la migración 002. Cámbiala cuanto antes.');
       }
 
       await userModel.updateLastLogin(user.id);
@@ -111,7 +96,25 @@ export const authController = {
       });
     } catch (error) {
       console.error('Login error:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Ocurrió un error interno. Inténtalo de nuevo más tarde.' });
+    }
+  },
+
+  /**
+   * POST /api/auth/download-token
+   * Token de 15 minutos con purpose='download', válido solo como ?downloadToken=
+   * en rutas GET de descarga. Evita poner el token de sesión (7 días) en URLs.
+   */
+  async createDownloadToken(req, res) {
+    try {
+      const user = await userModel.findById(req.user.id);
+      if (!user) {
+        return res.status(401).json({ error: 'Usuario no encontrado' });
+      }
+      res.json({ token: signDownloadToken(user), expiresIn: DOWNLOAD_TOKEN_EXPIRY });
+    } catch (error) {
+      console.error('Download token error:', error);
+      res.status(500).json({ error: 'No se pudo preparar la descarga' });
     }
   },
 
@@ -121,48 +124,49 @@ export const authController = {
       res.json({ message: 'Logout successful' });
     } catch (error) {
       console.error('Logout error:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Ocurrió un error interno. Inténtalo de nuevo más tarde.' });
     }
   },
 
   async getProfile(req, res) {
     try {
       if (!req.user) {
-        return res.status(401).json({ error: 'Not authenticated' });
+        return res.status(401).json({ error: 'Sesión no iniciada' });
       }
 
       const user = await userModel.findById(req.user.id);
       if (!user) {
-        return res.status(404).json({ error: 'User not found' });
+        return res.status(404).json({ error: 'Usuario no encontrado' });
       }
 
       res.json({ user: buildAuthUser(user) });
     } catch (error) {
       console.error('Get profile error:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Ocurrió un error interno. Inténtalo de nuevo más tarde.' });
     }
   },
 
   async getDriverProfile(req, res) {
     try {
-      if (!req.user) {
-        return res.status(401).json({ error: 'Not authenticated' });
-      }
-
-      if (!req.user.driverId) {
-        return res.status(404).json({ error: 'Driver account is not linked to a conductor' });
-      }
-
-      const [user, driver, weeklyRatings, gasolineSignatureRecords] = await Promise.all([
-        userModel.findById(req.user.id),
-        driverModel.getDriverById(req.user.driverId),
-        driverModel.listDriverRatings(req.user.driverId),
-        vehicleModel.listGasolineRecordsByDriver(req.user.driverId)
-      ]);
-
+      // requireConductor ya cargó el usuario desde la BD (no se confía en los claims del token).
+      const user = req.authUser || (req.user ? await userModel.findById(req.user.id) : null);
       if (!user) {
-        return res.status(404).json({ error: 'User not found' });
+        return res.status(401).json({ error: 'Sesión no iniciada' });
       }
+      if (user.role !== 'conductor') {
+        return res.status(403).json({ error: 'Esta sección es solo para conductores' });
+      }
+
+      const driverId = user.driver_id;
+      if (!driverId) {
+        return res.status(404).json({ error: 'Tu cuenta no está vinculada a un conductor' });
+      }
+
+      const [driver, weeklyRatings, gasolineSignatureRecords] = await Promise.all([
+        driverModel.getDriverById(driverId),
+        driverModel.listDriverRatings(driverId),
+        vehicleModel.listGasolineRecordsByDriver(driverId)
+      ]);
 
       if (!driver) {
         return res.status(404).json({ error: 'Conductor no encontrado' });
@@ -178,19 +182,19 @@ export const authController = {
       });
     } catch (error) {
       console.error('Get driver profile error:', error);
-      res.status(500).json({ error: 'Internal server error' });
+      res.status(500).json({ error: 'Ocurrió un error interno. Inténtalo de nuevo más tarde.' });
     }
   },
 
   async verifyToken(req, res) {
     try {
       if (!req.user) {
-        return res.status(401).json({ error: 'Not authenticated' });
+        return res.status(401).json({ error: 'Sesión no iniciada' });
       }
 
       const user = await userModel.findById(req.user.id);
       if (!user) {
-        return res.status(404).json({ error: 'User not found' });
+        return res.status(404).json({ error: 'Usuario no encontrado' });
       }
 
       res.json({ valid: true, user: buildAuthUser(user) });

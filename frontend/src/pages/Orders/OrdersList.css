@@ -79,7 +79,8 @@
 }
 
 .routes-search-block label,
-.routes-filter-block label {
+.routes-filter-block label,
+.routes-filter-block .routes-filter-label {
   font-size: 0.85rem;
   font-weight: 700;
   color: var(--color-text-light);
@@ -96,8 +97,8 @@
 
 .routes-search-block input:focus {
   outline: none;
-  border-color: #79ba4f;
-  box-shadow: 0 0 0 3px rgba(121, 186, 79, 0.14);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
 }
 
 .routes-filter-chips {
@@ -117,9 +118,9 @@
 }
 
 .routes-filter-chip.active {
-  background: #2f9d1f;
+  background: var(--color-primary-strong);
   color: white;
-  border-color: #2f9d1f;
+  border-color: var(--color-primary-strong);
 }
 
 .routes-table {
@@ -165,7 +166,7 @@
 }
 
 .routes-code {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   font-family: monospace;
 }
 
@@ -224,5 +225,110 @@
 
   .routes-stats-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================
+   P6d · Rutas: KPIs en dos columnas desde el teléfono, filtros plegables
+   y tabla convertida en tarjetas por debajo de 768px.
+   ============================================ */
+.routes-page > .vx-page-header {
+  margin-bottom: 0;
+}
+
+.routes-page .routes-stats-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.routes-page .routes-stat-card {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.routes-page .routes-stat-value {
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 2rem);
+}
+
+.routes-page .routes-filter-panel {
+  margin-top: 0;
+}
+
+.routes-page .routes-toolbar {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.routes-page .routes-search-block input {
+  min-height: 44px;
+}
+
+.routes-page .routes-filter-chip {
+  min-height: 44px;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.routes-page .routes-filter-chip:hover {
+  border-color: var(--color-primary-strong);
+}
+
+.routes-page .routes-filter-chip:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.routes-page .routes-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.routes-page .routes-actions .btn {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.routes-page .routes-delete-btn {
+  border-color: rgba(194, 65, 50, 0.35);
+  color: var(--color-danger-text);
+}
+
+.routes-page .routes-delete-btn:hover {
+  background: rgba(194, 65, 50, 0.08);
+  color: var(--color-danger-text);
+}
+
+.routes-page table.vx-card-table tr {
+  cursor: pointer;
+}
+
+.routes-page table.vx-card-table td > div {
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .routes-page .routes-actions .btn {
+    flex: 0 0 auto;
+  }
+
+  .routes-page table.vx-card-table {
+    min-width: 900px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .routes-page .routes-stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .routes-page .routes-toolbar {
+    grid-template-columns: minmax(280px, 1.25fr) minmax(0, 2fr);
+  }
+}
+
+@media (min-width: 1280px) {
+  .routes-page table.vx-card-table {
+    min-width: 0;
   }
 }

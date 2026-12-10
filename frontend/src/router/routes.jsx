@@ -1,49 +1,51 @@
+import { lazy } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ProtectedRoute } from '../components/ProtectedRoute/ProtectedRoute';
-import Dashboard from '../pages/Dashboard/Dashboard';
-import GasolineDashboard from '../pages/Gasoline/GasolineDashboard';
-import InventoryDashboard from '../pages/Inventory/InventoryDashboard';
-import MaintenanceDashboard from '../pages/Maintenance/MaintenanceDashboard';
+// Login es la primera pantalla: se carga de inmediato. Las demás páginas se descargan bajo demanda.
 import Login from '../components/Login/Login';
+const Dashboard = lazy(() => import('../pages/Dashboard/Dashboard'));
+const GasolineDashboard = lazy(() => import('../pages/Gasoline/GasolineDashboard'));
+const InventoryDashboard = lazy(() => import('../pages/Inventory/InventoryDashboard'));
+const MaintenanceDashboard = lazy(() => import('../pages/Maintenance/MaintenanceDashboard'));
 
-import VehiclesList from '../pages/Vehicles/VehiclesList';
-import VehicleCreate from '../pages/Vehicles/VehicleCreate';
-import VehicleEdit from '../pages/Vehicles/VehicleEdit';
-import VehicleDetail from '../pages/Vehicles/VehicleDetail';
-import VehicleFile from '../pages/Vehicles/VehicleFile';
-import VehicleEventCreate from '../pages/Vehicles/VehicleEventCreate';
-import VehicleStatusHistory from '../pages/Vehicles/VehicleStatusHistory';
-import VehicleQRView from '../pages/Vehicles/VehicleQRView';
+const VehiclesList = lazy(() => import('../pages/Vehicles/VehiclesList'));
+const VehicleCreate = lazy(() => import('../pages/Vehicles/VehicleCreate'));
+const VehicleEdit = lazy(() => import('../pages/Vehicles/VehicleEdit'));
+const VehicleDetail = lazy(() => import('../pages/Vehicles/VehicleDetail'));
+const VehicleFile = lazy(() => import('../pages/Vehicles/VehicleFile'));
+const VehicleEventCreate = lazy(() => import('../pages/Vehicles/VehicleEventCreate'));
+const VehicleStatusHistory = lazy(() => import('../pages/Vehicles/VehicleStatusHistory'));
+const VehicleQRView = lazy(() => import('../pages/Vehicles/VehicleQRView'));
 
-import DriversList from '../pages/Drivers/DriversList';
-import DriverCreate from '../pages/Drivers/DriverCreate';
-import DriverEdit from '../pages/Drivers/DriverEdit';
-import DriverDetail from '../pages/Drivers/DriverDetail';
-import DriverAssignments from '../pages/Drivers/DriverAssignments';
-import DriverRatings from '../pages/Drivers/DriverRatings';
-import DriverGlobalRatingPage from '../pages/Drivers/DriverGlobalRatingPage';
+const DriversList = lazy(() => import('../pages/Drivers/DriversList'));
+const DriverCreate = lazy(() => import('../pages/Drivers/DriverCreate'));
+const DriverEdit = lazy(() => import('../pages/Drivers/DriverEdit'));
+const DriverDetail = lazy(() => import('../pages/Drivers/DriverDetail'));
+const DriverAssignments = lazy(() => import('../pages/Drivers/DriverAssignments'));
+const DriverRatings = lazy(() => import('../pages/Drivers/DriverRatings'));
+const DriverGlobalRatingPage = lazy(() => import('../pages/Drivers/DriverGlobalRatingPage'));
 
-import OrdersList from '../pages/Orders/OrdersList';
-import OrderCreate from '../pages/Orders/OrderCreate';
-import OrderEdit from '../pages/Orders/OrderEdit';
-import OrderDetail from '../pages/Orders/OrderDetail';
-import OrdersBoard from '../pages/Orders/OrdersBoard';
+const OrdersList = lazy(() => import('../pages/Orders/OrdersList'));
+const OrderCreate = lazy(() => import('../pages/Orders/OrderCreate'));
+const OrderEdit = lazy(() => import('../pages/Orders/OrderEdit'));
+const OrderDetail = lazy(() => import('../pages/Orders/OrderDetail'));
+const OrdersBoard = lazy(() => import('../pages/Orders/OrdersBoard'));
 
-import AnalyticsDashboard from '../pages/Analytics/AnalyticsDashboard';
-import VehicleReports from '../pages/Reports/VehicleReports';
-import DriverReports from '../pages/Reports/DriverReports';
-import OrderReports from '../pages/Reports/OrderReports';
+const AnalyticsDashboard = lazy(() => import('../pages/Analytics/AnalyticsDashboard'));
+const VehicleReports = lazy(() => import('../pages/Reports/VehicleReports'));
+const DriverReports = lazy(() => import('../pages/Reports/DriverReports'));
+const OrderReports = lazy(() => import('../pages/Reports/OrderReports'));
 
-import UsersList from '../pages/Users/UsersList';
-import UserCreate from '../pages/Users/UserCreate';
-import UserEdit from '../pages/Users/UserEdit';
-import Profile from '../pages/Users/Profile';
-import AuditLogDashboard from '../pages/Notifications/AuditLogDashboard';
-import SalesDashboard from '../pages/Sales/SalesDashboard';
-import ForecastDashboard from '../pages/Forecast/ForecastDashboard';
+const UsersList = lazy(() => import('../pages/Users/UsersList'));
+const UserCreate = lazy(() => import('../pages/Users/UserCreate'));
+const UserEdit = lazy(() => import('../pages/Users/UserEdit'));
+const Profile = lazy(() => import('../pages/Users/Profile'));
+const AuditLogDashboard = lazy(() => import('../pages/Notifications/AuditLogDashboard'));
+const SalesDashboard = lazy(() => import('../pages/Sales/SalesDashboard'));
+const ForecastDashboard = lazy(() => import('../pages/Forecast/ForecastDashboard'));
 
-import NotFound from '../pages/Errors/NotFound';
-import Unauthorized from '../pages/Errors/Unauthorized';
+const NotFound = lazy(() => import('../pages/Errors/NotFound'));
+const Unauthorized = lazy(() => import('../pages/Errors/Unauthorized'));
 
 const APP_ADMIN_ROLES = ['admin', 'operador'];
 
@@ -154,7 +156,7 @@ export const routes = [
   },
   {
     path: '/forecast',
-    element: <ProtectedRoute element={<ForecastDashboard />} allowedRoles={['admin', 'vendedor']} requiredPermission='forecast.view' permissionRoles={['admin']} />
+    element: <ProtectedRoute element={<ForecastDashboard />} allowedRoles={['admin', 'vendedor']} requiredPermission='forecast.view' permissionRoles={['admin']} allowIf={(user) => Boolean(user?.odooUserId)} />
   },
   {
     path: '/analytics',

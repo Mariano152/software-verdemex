@@ -81,9 +81,10 @@
   margin-bottom: 0;
 }
 
-.form-section h3 {
+.form-section h3,
+.form-section .form-section-title {
   margin: 0 0 1rem;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   padding-bottom: 0.5rem;
   border-bottom: 2px solid var(--color-accent);
 }
@@ -102,7 +103,8 @@
   flex-direction: column;
 }
 
-.form-group label {
+.form-group label,
+.form-group .form-label {
   margin-bottom: 0.5rem;
   color: var(--color-primary-dark);
   font-weight: 600;
@@ -124,8 +126,8 @@
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px rgba(82, 183, 136, 0.1);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
 }
 
 .route-status-buttons {
@@ -148,12 +150,12 @@
 
 .route-status-btn:hover {
   border-color: #79ba4f;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .route-status-btn.active {
-  background: #2f9d1f;
-  border-color: #2f9d1f;
+  background: var(--color-primary-strong);
+  border-color: var(--color-primary-strong);
   color: white;
   box-shadow: 0 8px 18px rgba(47, 157, 31, 0.18);
 }

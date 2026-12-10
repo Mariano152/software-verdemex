@@ -26,16 +26,19 @@
 
 .detail-main-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …): las columnas no crecen más que la pantalla por contenido ancho. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2rem;
 }
 
 .detail-left-column {
   flex: 1;
+  min-width: 0;
 }
 
 .detail-right-column {
   flex: 1;
+  min-width: 0;
   background: white;
   border-radius: 8px;
   overflow: hidden;
@@ -45,7 +48,7 @@
 /* Media query para responsive */
 @media (max-width: 1200px) {
   .detail-main-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -542,4 +545,76 @@
     min-width: 80px;
     font-size: 0.75rem;
   }
+}
+
+/* Tabla de dos columnas (dato / valor): no necesita el ancho mínimo de las tablas de listado. */
+.table-wrapper > .info-table {
+  min-width: 0;
+}
+
+/* Toda la tarjeta de módulo es clicable mediante el ::before "estirado" del botón "Ver detalles"
+   (el ::after del botón ya dibuja el chevron). */
+.module-card .module-card-action::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  z-index: 1;
+}
+
+.module-card:has(.module-card-action:focus-visible) {
+  box-shadow: var(--focus-ring), var(--shadow-md);
+}
+
+/* ============================================
+   P6: acentos de módulo con tokens e iconos de línea
+   ============================================ */
+
+.vehicle-detail-view .module-card.maintenance { --module-accent: var(--color-warning); }
+.vehicle-detail-view .module-card.photos { --module-accent: var(--color-primary-light); }
+.vehicle-detail-view .module-card.gasoline { --module-accent: var(--color-primary-strong); }
+.vehicle-detail-view .module-card.parameters { --module-accent: var(--color-primary-dark); }
+
+.vehicle-detail-view .module-card.gasoline .module-button { border-color: rgba(43, 122, 30, 0.2); }
+.vehicle-detail-view .module-card.parameters .module-button { border-color: rgba(26, 77, 38, 0.2); }
+
+.vehicle-detail-view .module-art-icon {
+  display: inline-flex;
+  color: var(--color-primary-strong);
+  font-size: 1.6rem;
+  filter: none;
+}
+
+.vehicle-detail-view .module-card.maintenance .module-art-icon {
+  color: var(--color-warning-text);
+}
+
+.vehicle-detail-view .info-title .icon,
+.vehicle-detail-view .modules-title .icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--color-gray-light);
+  color: var(--color-primary-strong);
+  font-size: 1.1rem;
+}
+
+.vehicle-detail-view .summary-value,
+.vehicle-detail-view .info-table .value {
+  font-variant-numeric: tabular-nums;
+}
+
+.vehicle-detail-view .status-badge {
+  gap: var(--space-1);
+}
+
+.vehicle-detail-view .status-badge::before {
+  content: '';
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }

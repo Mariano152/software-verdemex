@@ -3,6 +3,7 @@ import NotificationModal from '../../components/Notifications/NotificationModal'
 import DriverRatingModal from './DriverRatingModal';
 import { buildWeekOptions, formatWeekRangeLabel } from './driverRatingWeeks';
 import './DriverRatingSection.css';
+import { fetchAuthorizedFile } from '../../lib/downloadToken';
 
 const normalizeText = (value) => String(value || '').trim().toLowerCase();
 
@@ -122,7 +123,7 @@ export default function DriverRatingSection({
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: recordId ? 'Rating actualizado correctamente' : 'Rating creado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
@@ -133,16 +134,15 @@ export default function DriverRatingSection({
     setItems((current) => current.filter((item) => item.id !== recordId));
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Rating eliminado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
   };
 
   const handleDownload = async (fileInfo) => {
-    const token = localStorage.getItem('authToken');
-    const separator = fileInfo.download_url.includes('?') ? '&' : '?';
-    const response = await fetch(`${fileInfo.download_url}${separator}downloadToken=${encodeURIComponent(token || '')}`);
+    // La sesión va en el encabezado Authorization, nunca en la URL.
+    const response = await fetchAuthorizedFile(fileInfo.download_url);
 
     if (!response.ok) {
       throw new Error('No se pudo descargar el archivo');
@@ -165,7 +165,7 @@ export default function DriverRatingSection({
         <div className="header-left">
           <div className="header-info">
             <h2>Rating semanal</h2>
-            <p className="header-caption">Evaluacion exclusiva del manager por semana, con calificacion de 0.1 a 10.</p>
+            <p className="header-caption">Evaluación exclusiva del manager por semana, con calificación de 0.1 a 10.</p>
           </div>
         </div>
         <div className="header-right">
@@ -194,12 +194,12 @@ export default function DriverRatingSection({
               type="search"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Semana, descripcion o anio"
+              placeholder="Semana, descripción o año"
             />
           </div>
 
           <label>
-            Calificacion
+            Calificación
             <select value={selectedScore} onChange={(event) => setSelectedScore(event.target.value)}>
               <option value="todos">Todos</option>
               {availableScores.map((score) => (
@@ -258,7 +258,7 @@ export default function DriverRatingSection({
         <div className="maintenance-records-list">
           {items.length === 0 ? (
             <div className="maintenance-empty-state">
-              <p>Aun no hay ratings semanales para este conductor.</p>
+              <p>Aún no hay ratings semanales para este conductor.</p>
               <button type="button" className="maintenance-add-btn maintenance-add-btn-inline" onClick={openNewModal}>
                 Agregar primer rating
               </button>
@@ -305,8 +305,8 @@ export default function DriverRatingSection({
 
                   <div className="document-record-body">
                     <div>
-                      <span className="record-label">Descripcion</span>
-                      <p>{record.descripcion || 'Sin descripcion'}</p>
+                      <span className="record-label">Descripción</span>
+                      <p>{record.descripcion || 'Sin descripción'}</p>
                     </div>
                   </div>
 

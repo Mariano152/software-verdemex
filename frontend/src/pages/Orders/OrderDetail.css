@@ -39,7 +39,7 @@
    ============================================ */
 
 .detail-hero {
-  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
   color: white;
   padding: 2rem;
   border-radius: 12px;
@@ -194,6 +194,8 @@
 
 .info-row {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   justify-content: space-between;
   align-items: center;
   padding-bottom: 1rem;
@@ -219,7 +221,7 @@
 }
 
 .info-row a {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   text-decoration: none;
 }
 
@@ -346,5 +348,77 @@
 
   .detail-actions .btn {
     width: 100%;
+  }
+}
+
+/* P6d · Detalle de ruta: héroe compacto en teléfono, iconos Lucide y cifras tabulares. */
+.order-detail .detail-hero {
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.order-detail .hero-content {
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.order-detail .hero-info {
+  min-width: 0;
+}
+
+.order-detail .hero-info h1 {
+  font-family: var(--font-mono);
+  font-size: var(--text-h2);
+  overflow-wrap: anywhere;
+}
+
+.order-detail .order-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: var(--color-accent);
+  font-size: 1.75rem;
+}
+
+.order-detail .detail-card {
+  min-width: 0;
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.order-detail .location-box {
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+}
+
+.order-detail .location-icon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--color-primary-dark);
+  font-size: 1.5rem;
+}
+
+.order-detail .location-name {
+  overflow-wrap: anywhere;
+}
+
+.order-detail .value {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .order-detail .detail-hero {
+    padding: var(--space-6);
+  }
+
+  .order-detail .order-badge {
+    width: 80px;
+    height: 80px;
+    font-size: 2.25rem;
   }
 }

@@ -149,3 +149,45 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Jerarquía de encabezados de los tableros Diesel, Inventario y Mantenimiento: h1 (página) > h2 (secciones)
+   > h3 (tarjetas de registro). Conservan el tamaño visual que tenían como h2/h3/h4. */
+.gasoline-dashboard .header-info h1,
+.maintenance-dashboard-page .header-info h1 {
+  margin: 0;
+  color: var(--color-primary-dark);
+  font-size: 1.2rem;
+  line-height: 1.1;
+}
+
+.gasoline-dashboard .maintenance-history-header h2,
+.maintenance-dashboard-page .maintenance-history-header h2 {
+  margin: 0;
+  color: var(--color-primary-dark);
+  font-size: var(--text-h3);
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.gasoline-dashboard .maintenance-record-top h3,
+.maintenance-dashboard-page .maintenance-record-top h3 {
+  margin: 0;
+  color: var(--color-text-dark);
+  font-size: 1rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .gasoline-dashboard .header-info h1,
+  .maintenance-dashboard-page .header-info h1 {
+    font-size: 1.4rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .gasoline-dashboard .header-info h1,
+  .maintenance-dashboard-page .header-info h1 {
+    font-size: 1.55rem;
+  }
+}

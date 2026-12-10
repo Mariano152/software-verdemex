@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchDrivers } from './driverApi';
-import { buildDriverStars, formatDriverRating } from './driverFormatting';
+import { LuPlus, LuSearchX, LuStar, LuUsers } from 'react-icons/lu';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
+import FilterPanel from '../../components/FilterPanel/FilterPanel';
+import { formatDriverRating } from './driverFormatting';
+import DriverStars from './DriverStars';
 import './DriversList.css';
 
 export default function DriversList() {
@@ -53,25 +57,38 @@ export default function DriversList() {
     return matchesNombre && matchesTelefono && matchesNumero && matchesRating;
   });
 
+  const activeFilterCount = [
+    filters.nombre.trim(),
+    filters.telefono.trim(),
+    filters.numero.trim(),
+    filters.ratingMinimo !== '0'
+  ].filter(Boolean).length;
+
+  const clearFilters = () => setFilters({ nombre: '', telefono: '', numero: '', ratingMinimo: '0' });
+
   return (
     <div className="drivers-page">
-      <div className="driver-header-card">
-        <div>
-          <h1>Gestion de Conductores</h1>
-          <p className="driver-subtitle">Alta, consulta y seguimiento base de tus conductores</p>
-        </div>
-        <div className="driver-actions">
-          <Link to="/calificar" className="btn btn-outline btn-lg">
-            Calificar
-          </Link>
-          <Link to="/drivers/create" className="btn btn-primary btn-lg">
-            Anadir Conductor
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Personas"
+        title="Gestión de conductores"
+        caption="Alta, consulta y seguimiento base de tus conductores."
+        actions={(
+          <>
+            <Link to="/calificar" className="btn btn-outline">
+              <LuStar aria-hidden="true" />
+              Calificar
+            </Link>
+            <Link to="/drivers/create" className="btn btn-primary">
+              <LuPlus aria-hidden="true" />
+              Añadir conductor
+            </Link>
+          </>
+        )}
+      />
 
-      <div className="card mb-3">
+      <div className="card">
         <div className="card-body">
+          <FilterPanel activeCount={activeFilterCount} className="drivers-filter-panel">
           <div className="driver-toolbar">
             <div className="driver-filter">
               <label htmlFor="driver-filter-name">Nombre</label>
@@ -85,18 +102,19 @@ export default function DriversList() {
               />
             </div>
             <div className="driver-filter">
-              <label htmlFor="driver-filter-phone">Telefono</label>
+              <label htmlFor="driver-filter-phone">Teléfono</label>
               <input
                 id="driver-filter-phone"
                 name="telefono"
                 type="search"
+                inputMode="tel"
                 value={filters.telefono}
                 onChange={handleFilterChange}
                 placeholder="+52 55..."
               />
             </div>
             <div className="driver-filter">
-              <label htmlFor="driver-filter-nss">Numero de seguro social</label>
+              <label htmlFor="driver-filter-nss">Número de seguro social</label>
               <input
                 id="driver-filter-nss"
                 name="numero"
@@ -107,7 +125,7 @@ export default function DriversList() {
               />
             </div>
             <div className="driver-filter">
-              <label htmlFor="driver-filter-rating">Rating minimo</label>
+              <label htmlFor="driver-filter-rating">Rating mínimo</label>
               <select
                 id="driver-filter-rating"
                 name="ratingMinimo"
@@ -115,107 +133,143 @@ export default function DriversList() {
                 onChange={handleFilterChange}
               >
                 <option value="0">Todos</option>
-                <option value="3">3.0 o mas</option>
-                <option value="4">4.0 o mas</option>
-                <option value="4.5">4.5 o mas</option>
+                <option value="3">3.0 o más</option>
+                <option value="4">4.0 o más</option>
+                <option value="4.5">4.5 o más</option>
               </select>
             </div>
           </div>
+          {activeFilterCount > 0 ? (
+            <div className="drivers-filter-footer">
+              <span className="vx-num">{filteredDrivers.length} de {drivers.length} conductores</span>
+              <button type="button" className="btn btn-outline btn-sm" onClick={clearFilters}>Limpiar filtros</button>
+            </div>
+          ) : null}
+          </FilterPanel>
         </div>
       </div>
 
       <div className="card">
         <div className="card-body">
           {loading ? (
-            <div className="driver-empty">
-              <p>Cargando conductores...</p>
-            </div>
+            <PageSkeleton tiles={0} panels={0} rows={5} label="Cargando conductores…" />
           ) : error ? (
-            <div className="driver-empty">
-              <p>Error: {error}</p>
-              <button type="button" className="btn btn-secondary" onClick={() => window.location.reload()}>
-                Reintentar
-              </button>
-            </div>
+            <PageState
+              variant="error"
+              title="No pudimos cargar los conductores"
+              text={error}
+              action={(
+                <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+                  Reintentar
+                </button>
+              )}
+            />
           ) : filteredDrivers.length > 0 ? (
-            <table className="driver-table">
-              <thead>
-                <tr>
-                  <th>Nombre</th>
-                  <th>Telefono</th>
-                  <th>Numero Seguro Social</th>
-                  <th>Rating</th>
-                  <th>Imagen</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredDrivers.map((driver) => (
-                  <tr
-                    key={driver.id}
-                    className="driver-row"
-                    onClick={() => navigate(`/drivers/${driver.id}`)}
-                  >
-                    <td>
-                      <div className="driver-name">{driver.nombre}</div>
-                      <div className="driver-muted">{driver.descripcion || 'Sin descripcion capturada'}</div>
-                    </td>
-                    <td>{driver.telefono}</td>
-                    <td>{driver.numero_seguro_social}</td>
-                    <td>
-                      <span className="driver-rating-chip">
-                        <span>{buildDriverStars(driver.rating)}</span>
-                        <span>{formatDriverRating(driver.rating)}</span>
-                      </span>
-                    </td>
-                    <td>
-                      {driver.imagen_url ? (
-                        <img
-                          src={driver.imagen_url}
-                          alt={driver.nombre}
-                          className="driver-list-image"
-                        />
-                      ) : (
-                        <div className="driver-list-image driver-list-image-placeholder">
-                          {driver.nombre?.charAt(0) || 'C'}
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <div className="driver-actions">
-                        <button
-                          type="button"
-                          className="btn btn-outline"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            navigate(`/drivers/${driver.id}`);
-                          }}
-                        >
-                          Ver
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-primary"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            navigate(`/drivers/${driver.id}/edit`);
-                          }}
-                        >
-                          Editar
-                        </button>
-                      </div>
-                    </td>
+            <div className="table-scroll drivers-table-wrap" tabIndex={0} role="region" aria-label="Tabla de conductores">
+              <table className="driver-table vx-card-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Nombre</th>
+                    <th scope="col">Teléfono</th>
+                    <th scope="col">Número Seguro Social</th>
+                    <th scope="col">Rating</th>
+                    <th scope="col">Imagen</th>
+                    <th scope="col">Acciones</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="driver-empty">
-              <p>No se encontraron conductores con los filtros actuales.</p>
-              <Link to="/drivers/create" className="btn btn-primary">
-                Crear el primero
-              </Link>
+                </thead>
+                <tbody>
+                  {filteredDrivers.map((driver) => (
+                    <tr
+                      key={driver.id}
+                      className="driver-row"
+                      onClick={() => navigate(`/drivers/${driver.id}`)}
+                    >
+                      <td className="vx-card-table__lead">
+                        <div className="driver-lead">
+                          {driver.imagen_url ? (
+                            <img src={driver.imagen_url} alt="" className="driver-list-image driver-lead-avatar" />
+                          ) : (
+                            <div className="driver-list-image driver-list-image-placeholder driver-lead-avatar" aria-hidden="true">
+                              {driver.nombre?.charAt(0) || 'C'}
+                            </div>
+                          )}
+                          <div>
+                            <div className="driver-name">{driver.nombre}</div>
+                            <div className="driver-muted">{driver.descripcion || 'Sin descripción capturada'}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td data-label="Teléfono" className="vx-num">{driver.telefono}</td>
+                      <td data-label="NSS" className="vx-num">{driver.numero_seguro_social}</td>
+                      <td data-label="Rating">
+                        <span className="driver-rating-chip">
+                          <DriverStars rating={driver.rating} />
+                          <span className="vx-num">{formatDriverRating(driver.rating)}</span>
+                        </span>
+                      </td>
+                      <td data-label="Imagen" className="driver-image-cell">
+                        {driver.imagen_url ? (
+                          <img
+                            src={driver.imagen_url}
+                            alt={driver.nombre}
+                            className="driver-list-image"
+                          />
+                        ) : (
+                          <div className="driver-list-image driver-list-image-placeholder">
+                            {driver.nombre?.charAt(0) || 'C'}
+                          </div>
+                        )}
+                      </td>
+                      <td className="vx-card-table__actions">
+                        <div className="driver-actions">
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            aria-label={`Ver a ${driver.nombre}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigate(`/drivers/${driver.id}`);
+                            }}
+                          >
+                            Ver
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            aria-label={`Editar a ${driver.nombre}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigate(`/drivers/${driver.id}/edit`);
+                            }}
+                          >
+                            Editar
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          ) : drivers.length === 0 ? (
+            <PageState
+              icon={LuUsers}
+              title="Aún no hay conductores registrados"
+              text="Da de alta al primer conductor para asignarle unidades, documentos y ratings."
+              action={<Link to="/drivers/create" className="btn btn-primary">Crear el primero</Link>}
+            />
+          ) : (
+            <PageState
+              icon={LuSearchX}
+              title="Sin coincidencias"
+              text="No se encontraron conductores con los filtros actuales."
+              action={(
+                <>
+                  <button type="button" className="btn btn-outline" onClick={clearFilters}>Limpiar filtros</button>
+                  <Link to="/drivers/create" className="btn btn-primary">Añadir conductor</Link>
+                </>
+              )}
+            />
           )}
         </div>
       </div>

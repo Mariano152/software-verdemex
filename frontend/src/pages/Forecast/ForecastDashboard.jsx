@@ -1,46 +1,292 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { LuChartColumn, LuPencilLine, LuRefreshCw, LuTriangleAlert, LuUser, LuUsers } from 'react-icons/lu';
 import { useAuth } from '../../hooks/useAuth';
-import { getForecast, getForecastCatalog, saveForecast, saveWhatIf, setForecastLock } from './forecastApi';
+import { useConfirmDialog } from '../../context/confirmDialogContext';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
+import { NotificationModal } from '../../components/Notifications/NotificationModal';
+import { getForecast, grantUnlock, revokeUnlock, saveForecast, saveWhatIf, setForecastLock } from './forecastApi';
+import { READ_WINDOW, forecastTabs, monthName, periodAllowed, pickTab, sessionChangedFor, summaryShowsTeam, weekLabel, weekOptionsFor } from './forecastUtils';
+import MyCapture from './MyCapture';
+import TeamView from './TeamView';
+import { SellerSummary } from './ForecastSummary';
+import ReopenModal from './ReopenModal';
+import CloseMonthDialog from './CloseMonthDialog';
 import './ForecastDashboard.css';
-import './ForecastChecklist.css';
 
-const now=new Date();
-const money=(value)=>new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN',maximumFractionDigits:0}).format(Number(value)||0);
-const monthName=(month)=>new Intl.DateTimeFormat('es-MX',{month:'long'}).format(new Date(2026,month-1,1));
+const mexicoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-export default function ForecastDashboard(){
- const {user}=useAuth(); const isAdmin=user?.role==='admin'; const canManage=isAdmin&&(user?.permissions==='all'||user?.permissions?.includes('forecast.manage'));
- const [year,setYear]=useState(now.getFullYear()),[month,setMonth]=useState(now.getMonth()+1),[seller,setSeller]=useState('');
- const [data,setData]=useState(null),[catalog,setCatalog]=useState({customers:[],sellers:[]}),[customerId,setCustomerId]=useState('');
- const [forecastAmount,setForecastAmount]=useState(''),[whatIfAmount,setWhatIfAmount]=useState(''),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
- const load=useCallback(async()=>{try{setLoading(true);const [dashboard,options]=await Promise.all([getForecast(year,month,seller),getForecastCatalog()]);setData(dashboard);setCatalog(options);setError('');}catch(e){setError(e.message);}finally{setLoading(false);}},[year,month,seller]);
- useEffect(()=>{load();},[load]);
- const sellerId=isAdmin?seller:(catalog.sellers[0]?.id||user?.id);
- const selectedSeller=catalog.sellers.find((item)=>String(item.id)===String(sellerId));
- const assignedCustomers=useMemo(()=>{
-  if(!sellerId)return[];
-  if(!isAdmin)return catalog.customers;
-  return catalog.customers.filter((item)=>Number(item.salespersonId)===Number(selectedSeller?.odoo_user_id));
- },[catalog.customers,isAdmin,sellerId,selectedSeller?.odoo_user_id]);
- const customer=assignedCustomers.find((item)=>String(item.id)===String(customerId));
- useEffect(()=>{if(customerId&&!assignedCustomers.some(item=>String(item.id)===String(customerId)))setCustomerId('');},[assignedCustomers,customerId]);
- const run=async(action,text)=>{try{setSaving(true);setError('');await action();setMessage(text);await load();}catch(e){setError(e.message);}finally{setSaving(false);}};
- const submitForecast=(e)=>{e.preventDefault();if(customer)run(()=>saveForecast({year,month,sellerUserId:sellerId,partnerId:customer.id,customerName:customer.name,amount:Number(forecastAmount)}),'Forecast guardado');};
- const submitWhatIf=(e)=>{e.preventDefault();if(customer&&data)run(()=>saveWhatIf({sellerUserId:sellerId,partnerId:customer.id,customerName:customer.name,weekStart:data.currentWeek,amount:Number(whatIfAmount)}),'Compromiso semanal guardado');};
- const rows=useMemo(()=>{if(!data)return[];const map=new Map();const actual=(sellerId,partnerId)=>Number(data.actualBySellerPartner?.[`${sellerId}:${partnerId}`]||0);data.forecasts.forEach(row=>map.set(`${row.seller_user_id}:${row.odoo_partner_id}`,{sellerId:row.seller_user_id,seller:`${row.first_name} ${row.last_name}`,partnerId:row.odoo_partner_id,customer:row.customer_name,forecast:Number(row.amount),actual:actual(row.seller_user_id,row.odoo_partner_id),whatIf:0}));data.commitments.filter(row=>String(row.week_start).slice(0,10)===data.currentWeek).forEach(row=>{const key=`${row.seller_user_id}:${row.odoo_partner_id}`;const value=map.get(key)||{sellerId:row.seller_user_id,seller:`${row.first_name} ${row.last_name}`,partnerId:row.odoo_partner_id,customer:row.customer_name,forecast:0,actual:actual(row.seller_user_id,row.odoo_partner_id),whatIf:0};value.whatIf=Number(row.amount);map.set(key,value);});return[...map.values()];},[data]);
- return <div className='forecast-page'><section className='forecast-hero'><div><span>PLANEACIÓN COMERCIAL</span><h1>Forecast y compromiso semanal</h1><p>Metas mensuales, ventas facturadas en Odoo y what-if de cada vendedor.</p></div><div className='forecast-state'><small>Forecast de {monthName(month)}</small><strong>{data?.period?.is_locked?'Cerrado':'Abierto'}</strong>{canManage&&data&&<button onClick={()=>run(()=>setForecastLock({year,month,locked:!data.period.is_locked}),data.period.is_locked?'Forecast abierto':'Forecast cerrado')} disabled={saving}>{data.period.is_locked?'Abrir para correcciones':'Cerrar forecast'}</button>}</div></section>
- <section className='forecast-toolbar'><label>Año<input type='number' value={year} onChange={e=>setYear(Number(e.target.value))}/></label><label>Mes<select value={month} onChange={e=>setMonth(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{monthName(i+1)}</option>)}</select></label>{isAdmin&&<label>Vendedor<select value={seller} onChange={e=>setSeller(e.target.value)}><option value=''>Todos</option>{catalog.sellers.map(item=><option key={item.id} value={item.id}>{item.first_name} {item.last_name}{item.role==='admin'?' · Admin y vendedor':''}</option>)}</select></label>}<button onClick={load}>Actualizar</button></section>
- {error&&<div className='forecast-alert error'>{error}</div>}{message&&<div className='forecast-alert success'>{message}</div>}{loading||!data?<div className='forecast-loading'>Cargando información comercial…</div>:<><section className='forecast-kpis'><article><span>Forecast mensual</span><strong>{money(data.metrics.forecast)}</strong></article><article><span>Actuales en Odoo</span><strong>{money(data.metrics.actual)}</strong></article><article><span>Compromiso semanal</span><strong>{money(data.metrics.whatIf)}</strong></article><article className={data.metrics.variance>=0?'positive':'negative'}><span>Actuales − Forecast</span><strong>{money(data.metrics.variance)}</strong></article></section>
- <CustomerChecklist customers={assignedCustomers} value={customerId} setValue={setCustomerId} data={data} sellerId={sellerId}/>
- <section className='forecast-entry-grid'><form className='forecast-card forecast-form' onSubmit={submitForecast}><header><div><span>META DEL MES</span><h2>Capturar forecast</h2></div><b>{data.period.is_locked?'Bloqueado':'Editable'}</b></header><SelectedCustomer customer={customer}/><label>Cantidad<input type='number' min='0' step='.01' value={forecastAmount} onChange={e=>setForecastAmount(e.target.value)} required/></label><button disabled={saving||data.period.is_locked||!sellerId||!customer}>Guardar forecast</button><small>Guardar otra vez actualiza la cantidad mientras el forecast esté abierto.</small></form>
- <form className='forecast-card forecast-form' onSubmit={submitWhatIf}><header><div><span>COMPROMISO</span><h2>What-if semanal</h2></div><b>Semana del {data.currentWeek}</b></header><SelectedCustomer customer={customer}/><label>Me comprometo a vender<input type='number' min='0' step='.01' value={whatIfAmount} onChange={e=>setWhatIfAmount(e.target.value)} required/></label><button disabled={saving||!sellerId||!customer}>Guardar compromiso</button><small>Al terminar la semana, el vendedor ya no podrá modificar la captura.</small></form></section>
- <section className='forecast-card'><header><div><span>RESULTADOS</span><h2>{isAdmin&&!seller?'Todos los vendedores':'Vista individual'}</h2></div><small>{rows.length} clientes</small></header><div className='forecast-table-wrap'><table><thead><tr>{isAdmin&&<th>Vendedor</th>}<th>Cliente</th><th>Forecast</th><th>Actuales</th><th>% avance</th><th>What-if</th><th>Delta</th></tr></thead><tbody>{rows.length?rows.map(row=><tr key={`${row.sellerId}-${row.partnerId}`}>{isAdmin&&<td>{row.seller}</td>}<td><strong>{row.customer}</strong></td><td>{money(row.forecast)}</td><td>{money(row.actual)}</td><td>{row.forecast?`${Math.round(row.actual/row.forecast*100)}%`:'—'}</td><td>{money(row.whatIf)}</td><td className={row.actual-row.forecast>=0?'positive':'negative'}>{money(row.actual-row.forecast)}</td></tr>):<tr><td colSpan={isAdmin?7:6} className='forecast-empty'>Todavía no hay capturas.</td></tr>}</tbody></table></div></section>
- <section className='forecast-card'><header><div><span>HISTORIAL</span><h2>What-if por semana</h2></div></header><div className='forecast-table-wrap'><table><thead><tr><th>Semana</th>{isAdmin&&<th>Vendedor</th>}<th>Cliente</th><th>Compromiso</th><th>Actualización</th></tr></thead><tbody>{data.commitments.map(row=><tr key={row.id}><td>{String(row.week_start).slice(0,10)}</td>{isAdmin&&<td>{row.first_name} {row.last_name}</td>}<td>{row.customer_name}</td><td>{money(row.amount)}</td><td>{new Date(row.updated_at).toLocaleString('es-MX')}</td></tr>)}</tbody></table></div></section></>}</div>;
-}
-function SelectedCustomer({customer}){return <div className='forecast-selected-customer'><span>Cliente seleccionado</span><strong>{customer?.name||'Elige un cliente en la lista'}</strong></div>}
-function CustomerChecklist({customers,value,setValue,data,sellerId}){
- const assignedIds=new Set(customers.map(item=>String(item.id)));
- const completed=new Set(data.forecasts.filter(row=>String(row.seller_user_id)===String(sellerId)&&assignedIds.has(String(row.odoo_partner_id))).map(row=>String(row.odoo_partner_id)));
- const weekly=new Set(data.commitments.filter(row=>String(row.seller_user_id)===String(sellerId)&&assignedIds.has(String(row.odoo_partner_id))&&String(row.week_start).slice(0,10)===data.currentWeek).map(row=>String(row.odoo_partner_id)));
- return <section className='forecast-card forecast-customer-card'><header><div><span>CLIENTES ASIGNADOS</span><h2>Avance de captura</h2></div>{sellerId&&<small>{completed.size} de {customers.length} con forecast</small>}</header>{!sellerId?<div className='forecast-empty'>Selecciona un vendedor para ver únicamente sus clientes.</div>:customers.length?<><div className='forecast-progress' aria-label={`${completed.size} de ${customers.length} clientes capturados`}><i style={{width:`${completed.size/customers.length*100}%`}}/></div><div className='forecast-customer-list'>{customers.map(item=>{const hasForecast=completed.has(String(item.id));const hasWeekly=weekly.has(String(item.id));return <button type='button' key={item.id} className={`${String(value)===String(item.id)?'selected ':''}${hasForecast?'completed':''}`} onClick={()=>setValue(String(item.id))}><span className='forecast-check'>{hasForecast?'✓':'○'}</span><strong>{item.name}</strong><small>{hasForecast?'Forecast listo':'Forecast pendiente'} · {hasWeekly?'Semana lista':'Semana pendiente'}</small></button>})}</div></>:<div className='forecast-empty'>Esta persona no tiene clientes asignados en Odoo.</div>}</section>
+export default function ForecastDashboard() {
+  const { user } = useAuth();
+  const confirm = useConfirmDialog();
+  const today = mexicoToday();
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const [month, setMonth] = useState(Number(today.slice(5, 7)));
+  const [week, setWeek] = useState('');
+  const [sellerFilter, setSellerFilter] = useState('');
+  // Resumen del admin que también vende: «Equipo» (por omisión) o «Solo lo mío».
+  const [summaryScope, setSummaryScope] = useState('equipo');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [reopen, setReopen] = useState(null);
+  const [closing, setClosing] = useState(false);
+  // Cambios sin guardar en Mi captura: bloquea los controles que recargan la página (A3).
+  const [dirty, setDirty] = useState(false);
+  // Fuera de MyCapture: al cambiar de semana se vuelve a montar y no debe regresar a la pestaña de forecast.
+  const [captureMode, setCaptureMode] = useState('forecast');
+  const requestRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const requestId = ++requestRef.current;
+    setLoading(true);
+    try {
+      const result = await getForecast({ year, month, sellerUserId: sellerFilter, week });
+      if (requestId !== requestRef.current) return;
+      setData(result);
+      setError('');
+    } catch (loadError) {
+      if (requestId === requestRef.current) setError(loadError.message);
+    } finally {
+      if (requestId === requestRef.current) setLoading(false);
+    }
+  }, [year, month, sellerFilter, week]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    // Los errores se quedan hasta que la persona los cierre; solo los avisos de éxito se van solos.
+    if (!toast || toast.type === 'error') return undefined;
+    const timer = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const viewer = data?.viewer;
+  const canTeam = Boolean(viewer?.canViewTeam);
+  const isSeller = viewer ? viewer.isSeller : Boolean(user?.odooUserId) || user?.role === 'vendedor';
+  // 1) Dos pestañas: «Registrar» (solo quien vende: cuenta vinculada con Odoo) y «Resumen» (ver información).
+  // La pestaña va en la URL (?vista=registrar|resumen) para que recargar y «atrás» funcionen.
+  const tabs = forecastTabs({ isSeller });
+  const tab = pickTab(tabs, searchParams.get('vista'));
+  const setTab = (next) => setSearchParams((params) => { const p = new URLSearchParams(params); p.set('vista', next); return p; });
+  const onTabKey = (event) => {
+    const index = tabs.indexOf(tab);
+    const nextIndex = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+      : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+    if (nextIndex < 0 || dirty) return;
+    event.preventDefault();
+    setTab(tabs[nextIndex]);
+    document.getElementById(`fc-tab-${tabs[nextIndex]}`)?.focus();
+  };
+  const showTeam = tab === 'resumen' && summaryShowsTeam({ canViewTeam: canTeam, isSeller, scope: summaryScope });
+  // 2) Si otra pestaña cambió la sesión, los datos son de otra cuenta: se avisa y no se deja capturar.
+  const sessionChanged = Boolean(data) && sessionChangedFor(data.viewer.userId, user?.id);
+
+  const notify = (type, title, message) => setToast({ type, title, message });
+
+  const handleSave = async (mode, entries) => {
+    setBusy(true);
+    try {
+      const expectedUserId = user?.id;
+      if (mode === 'forecast') await saveForecast({ year, month, entries, expectedUserId });
+      else await saveWhatIf({ weekStart: data.week.start, entries, expectedUserId });
+      notify('success', 'Captura guardada', `${entries.length} cliente${entries.length === 1 ? '' : 's'} actualizado${entries.length === 1 ? '' : 's'}.`);
+      await load();
+      return true;
+    } catch (saveError) {
+      notify('error', 'No se guardó', saveError.message);
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  const applyLock = async (locking) => {
+    setBusy(true);
+    try {
+      await setForecastLock({ year, month, locked: locking });
+      notify('success', locking ? 'Mes cerrado' : 'Mes abierto', `Forecast de ${monthName(month)} ${locking ? 'cerrado' : 'abierto para todos'}.`);
+      await load();
+      return true;
+    } catch (lockError) {
+      notify('error', 'No se pudo cambiar el estado', lockError.message);
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  const toggleLock = async () => {
+    if (!data.period.is_locked) { setClosing(true); return; }
+    const ok = await confirm({
+      tone: 'success',
+      eyebrow: 'Forecast del mes',
+      title: `¿Abrir el forecast de ${monthName(month)} para todos?`,
+      message: 'Todos los vendedores podrán volver a modificar su forecast de este mes.',
+      note: null,
+      confirmLabel: 'Abrir mes'
+    });
+    if (ok) await applyLock(false);
+  };
+
+  const confirmClose = async (reopenAfter) => {
+    const ok = await applyLock(true);
+    setClosing(false);
+    if (ok && reopenAfter) setReopen({ sellerUserId: null, type: 'forecast', key: Date.now() });
+  };
+
+  const submitReopen = async (payload) => {
+    setBusy(true);
+    try {
+      const result = await grantUnlock(payload);
+      notify('success', 'Captura reabierta', result.title || 'Reapertura creada.');
+      setReopen(null);
+      await load();
+    } finally { setBusy(false); }
+  };
+
+  const handleRevoke = async (unlock) => {
+    const ok = await confirm({
+      tone: 'danger',
+      eyebrow: 'Reapertura',
+      title: `¿Cerrar ahora la reapertura de ${unlock.sellerName}?`,
+      message: unlock.type === 'forecast' ? `Ya no podrá modificar su forecast de ${monthName(month)}.` : `Ya no podrá modificar su what-if de la semana ${weekLabel(unlock.weekStart)}.`,
+      note: null,
+      confirmLabel: 'Cerrar ahora'
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await revokeUnlock(unlock.type, unlock.id);
+      notify('success', 'Reapertura cerrada', `${unlock.sellerName} ya no puede modificar esa captura.`);
+      await load();
+    } catch (revokeError) {
+      notify('error', 'No se pudo cerrar', revokeError.message);
+      await load();
+    } finally { setBusy(false); }
+  };
+
+  // Si el año elegido deja el mes fuera de la ventana de consulta, se ajusta al mes permitido más cercano.
+  const changePeriod = (nextYear, nextMonth) => {
+    let m = nextMonth;
+    if (!periodAllowed(nextYear, m, today)) {
+      const allowed = Array.from({ length: 12 }, (_, i) => i + 1).filter((candidate) => periodAllowed(nextYear, candidate, today));
+      m = allowed.reduce((best, candidate) => (Math.abs(candidate - nextMonth) < Math.abs(best - nextMonth) ? candidate : best), allowed[0] || nextMonth);
+    }
+    setYear(nextYear); setMonth(m); setWeek('');
+  };
+  // Solo la semana actual y las del periodo what-if del mes elegido (el servidor rechaza otras combinaciones).
+  const weekOptions = data ? weekOptionsFor(data.currentWeek, data.monthWeeks, data.week.start) : [];
+  const lockedByDraft = dirty ? 'Guarda o descarta tus cambios antes de cambiar de periodo' : undefined;
+  const thisYear = Number(today.slice(0, 4));
+  const years = Array.from({ length: 4 }, (_, i) => thisYear - Math.ceil(READ_WINDOW.before / 12) + i)
+    .filter((y) => Array.from({ length: 12 }, (_, i) => i + 1).some((m) => periodAllowed(y, m, today)));
+
+  return (
+    <div className={`forecast-page fc ${dirty ? 'has-drafts' : ''}`}>
+      <PageHeader
+        eyebrow='Planeación comercial'
+        title='Forecast y what-if'
+        caption='Tu predicción del mes, tu compromiso semanal y lo facturado en Odoo.'
+        actions={(
+          <div className='fc-period'>
+            <label className='fc-field fc-field--inline'>
+              <span>Mes</span>
+              <select value={month} disabled={dirty} title={lockedByDraft} onChange={(e) => changePeriod(year, Number(e.target.value))}>
+                {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1} disabled={!periodAllowed(year, i + 1, today)}>{monthName(i + 1)}</option>)}
+              </select>
+            </label>
+            <label className='fc-field fc-field--inline'>
+              <span>Año</span>
+              <select value={year} disabled={dirty} title={lockedByDraft} onChange={(e) => changePeriod(Number(e.target.value), month)}>
+                {years.map((y) => <option key={y} value={y}>{y}</option>)}
+              </select>
+            </label>
+            <button type='button' className='fc-icon-btn' onClick={load} disabled={loading || dirty} title={lockedByDraft} aria-label='Actualizar datos'><LuRefreshCw aria-hidden='true' /></button>
+          </div>
+        )}
+      />
+      {dirty ? <p className='fc-draft-hint' role='note'>Tienes cambios sin guardar: guarda o descarta antes de cambiar de mes o de vista.</p> : null}
+
+      <div className='fc-tabs' role='tablist' aria-label='Forecast'>
+        {tabs.map((key) => (
+          <button key={key} type='button' role='tab' id={`fc-tab-${key}`} aria-selected={tab === key} aria-controls='fc-tabpanel'
+            tabIndex={tab === key ? 0 : -1} disabled={dirty && tab !== key} onKeyDown={onTabKey} onClick={() => setTab(key)}>
+            {key === 'registrar' ? <><LuPencilLine aria-hidden='true' /> Registrar</> : <><LuChartColumn aria-hidden='true' /> Resumen</>}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'resumen' && canTeam && isSeller ? (
+        <div className='fc-scope-switch' role='group' aria-labelledby='fc-scope-label'>
+          <span id='fc-scope-label'>Ver:</span>
+          <span className='fc-scope-switch__seg'>
+            <button type='button' aria-pressed={summaryScope === 'equipo'} onClick={() => setSummaryScope('equipo')}><LuUsers aria-hidden='true' /> Equipo</button>
+            <button type='button' aria-pressed={summaryScope === 'mio'} onClick={() => setSummaryScope('mio')}><LuUser aria-hidden='true' /> Solo lo mío</button>
+          </span>
+        </div>
+      ) : null}
+
+      {showTeam && data ? (
+        <label className='fc-field fc-field--inline fc-seller-filter'>
+          <span>Vendedor</span>
+          <select value={sellerFilter} onChange={(e) => setSellerFilter(e.target.value)}>
+            <option value=''>Todo el equipo</option>
+            {data.sellers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.role === 'admin' ? ' (admin)' : ''}</option>)}
+          </select>
+        </label>
+      ) : null}
+
+      {sessionChanged ? (
+        <p className='fc-warning' role='alert'><LuTriangleAlert aria-hidden='true' /> Entraste con otra cuenta en otra pestaña. Recarga la página para ver y capturar con la cuenta correcta.
+          <button type='button' className='fc-btn fc-btn--ghost fc-btn--sm' onClick={() => window.location.reload()}>Recargar</button></p>
+      ) : null}
+
+      {data && (!data.odoo.linksAvailable || !data.odoo.realAvailable || data.odoo.linksStale || data.odoo.realTruncated) ? (
+        <p className='fc-warning' role='status'><LuTriangleAlert aria-hidden='true' />
+          {!data.odoo.linksAvailable
+            ? 'No pudimos consultar Odoo: solo se muestran los clientes que ya tienen captura. Intenta actualizar en unos minutos.'
+            : !data.odoo.realAvailable ? 'No pudimos traer lo facturado desde Odoo; el real aparece en cero por ahora.'
+              : data.odoo.linksStale ? 'Odoo no respondió; mostramos la última lista de clientes disponible.'
+                : 'Los totales de Real pueden estar incompletos: Odoo devolvió más facturas de las que podemos leer de una vez.'}
+        </p>
+      ) : null}
+
+      {!data && loading ? <PageSkeleton tiles={4} panels={2} label='Cargando forecast…' /> : null}
+      {!data && !loading && error ? (
+        <PageState variant='error' boxed title='No pudimos cargar el forecast' text={error}
+          action={<button type='button' className='fc-btn fc-btn--primary' onClick={load}>Reintentar</button>} />
+      ) : null}
+
+      {data ? (
+        <div className={loading ? 'fc-is-loading' : ''} aria-busy={loading || undefined}>
+          {error ? <p className='fc-warning' role='alert'>{error}</p> : null}
+          <div id='fc-tabpanel' role='tabpanel' aria-labelledby={`fc-tab-${tab}`}>
+            {tab === 'registrar' && data.mine && !sessionChanged ? (
+              <MyCapture key={`${data.period.year}-${data.period.month}-${data.week.start}`} data={data} mine={data.mine} captureAs={data.mine.name} week={data.week}
+                weekOptions={weekOptions} onWeekChange={setWeek} onSave={handleSave} saving={busy} mode={captureMode} onModeChange={setCaptureMode} onDirtyChange={setDirty} />
+            ) : null}
+            {tab === 'registrar' && !data.mine ? (
+              <PageState boxed title='Tu cuenta no tiene clientes para capturar' text='Pide a un administrador que vincule tu cuenta con tu usuario de vendedor en Odoo.' />
+            ) : null}
+            {showTeam && data.team ? (
+              <TeamView data={data} onSelectSeller={setSellerFilter} onToggleLock={toggleLock} busy={busy}
+                onOpenReopen={(preset) => setReopen({ sellerUserId: preset.sellerUserId, type: preset.type, key: Date.now() })} onRevoke={handleRevoke} />
+            ) : null}
+            {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} /> : null}
+          </div>
+        </div>
+      ) : null}
+
+      {reopen && data ? (
+        <ReopenModal key={reopen.key} isOpen onClose={() => setReopen(null)} onSubmit={submitReopen} saving={busy}
+          sellers={data.sellers} defaultSellerId={reopen.sellerUserId} defaultType={reopen.type} period={data.period} currentWeek={data.currentWeek} />
+      ) : null}
+
+      {closing && data?.team ? (
+        <CloseMonthDialog isOpen onClose={() => setClosing(false)} onConfirm={confirmClose} saving={busy}
+          period={data.period} sellers={data.team.sellers} partial={Boolean(data.team.filteredSellerId)} />
+      ) : null}
+
+      <NotificationModal isOpen={Boolean(toast)} type={toast?.type} title={toast?.title} message={toast?.message} onClose={() => setToast(null)} />
+    </div>
+  );
 }

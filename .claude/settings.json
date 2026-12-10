@@ -1,0 +1,19 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          { "type": "command", "command": "node .claude/hooks/db-guard.mjs" }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./backend/.env)",
+      "Read(./supabase-database-backup/**)",
+      "Read(./supabase-database-backup-*.zip)"
+    ]
+  }
+}

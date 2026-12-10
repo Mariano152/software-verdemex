@@ -1,7 +1,24 @@
-const headers=()=>({Authorization:`Bearer ${localStorage.getItem('authToken')}`,'Content-Type':'application/json'});
-const parse=async(response)=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.message||'No se pudo completar la operación');return data;};
-export const getForecast=(year,month,sellerUserId='')=>fetch(`/api/forecast?year=${year}&month=${month}${sellerUserId?`&sellerUserId=${sellerUserId}`:''}`,{headers:headers(),cache:'no-store'}).then(parse);
-export const getForecastCatalog=()=>fetch('/api/forecast/catalog',{headers:headers(),cache:'no-store'}).then(parse);
-export const saveForecast=(body)=>fetch('/api/forecast/forecast',{method:'PUT',headers:headers(),body:JSON.stringify(body)}).then(parse);
-export const saveWhatIf=(body)=>fetch('/api/forecast/what-if',{method:'PUT',headers:headers(),body:JSON.stringify(body)}).then(parse);
-export const setForecastLock=(body)=>fetch('/api/forecast/lock',{method:'PATCH',headers:headers(),body:JSON.stringify(body)}).then(parse);
+import { apiRequest } from '../../lib/apiClient';
+
+const FORECAST_ERROR = 'No se pudo completar la operación';
+const forecastRequest = (path, options = {}) => apiRequest(path, {
+  errorKeys: ['error', 'message'],
+  fallbackMessage: FORECAST_ERROR,
+  ...options
+});
+
+/** Tablero: { year, month, sellerUserId?, week? (lunes YYYY-MM-DD) }. */
+export const getForecast = ({ year, month, sellerUserId = '', week = '' } = {}) => {
+  const params = new URLSearchParams({ year: String(year), month: String(month) });
+  if (sellerUserId) params.set('sellerUserId', String(sellerUserId));
+  if (week) params.set('week', week);
+  return forecastRequest(`/forecast?${params}`, { cache: 'no-store' });
+};
+export const getForecastCatalog = () => forecastRequest('/forecast/catalog', { cache: 'no-store' });
+/** Guarda en lote las cantidades propias del mes: entries = [{ partnerId, amount }]. */
+export const saveForecast = (body) => forecastRequest('/forecast/forecast', { method: 'PUT', body });
+/** Guarda en lote el what-if propio de una semana: { weekStart, entries }. */
+export const saveWhatIf = (body) => forecastRequest('/forecast/what-if', { method: 'PUT', body });
+export const setForecastLock = (body) => forecastRequest('/forecast/lock', { method: 'PATCH', body });
+export const grantUnlock = (body) => forecastRequest('/forecast/unlocks', { method: 'POST', body });
+export const revokeUnlock = (type, id) => forecastRequest(`/forecast/unlocks/${encodeURIComponent(type)}/${encodeURIComponent(id)}/revoke`, { method: 'PATCH' });

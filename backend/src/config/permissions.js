@@ -1,4 +1,10 @@
+// Valores de EMAIL que identifican la cuenta principal (superusuario).
+// Solo se compara la columna email; el username no otorga privilegios.
+// 'adminverdemex.local' se conserva por compatibilidad con una variante histórica del correo.
 export const SUPERUSER_IDENTIFIERS = ['adminverdemex.local', 'admin@verdemex.local'];
+
+export const isReservedSuperuserIdentifier = (value) =>
+  SUPERUSER_IDENTIFIERS.includes(String(value || '').trim().toLowerCase());
 
 export const PERMISSIONS = [
   'dashboard.view', 'analytics.view', 'sales.view', 'forecast.view', 'forecast.manage',
@@ -9,8 +15,7 @@ export const PERMISSIONS = [
   'routes.view', 'routes.manage', 'notifications.view', 'users.manage'
 ];
 
-export const isSuperuser = (user) => [user?.username, user?.email]
-  .some((value) => SUPERUSER_IDENTIFIERS.includes(String(value || '').toLowerCase()));
+export const isSuperuser = (user) => isReservedSuperuserIdentifier(user?.email);
 
 export const sanitizePermissions = (permissions) => {
   const selected = new Set(Array.isArray(permissions) ? permissions.filter((permission) => PERMISSIONS.includes(permission)) : []);

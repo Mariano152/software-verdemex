@@ -1,4 +1,5 @@
 import { useParams, Link } from 'react-router-dom';
+import { LuArrowLeft, LuFileText, LuUpload } from 'react-icons/lu';
 import { mockVehicles } from '../../data/mockData';
 import './VehicleFile.css';
 
@@ -17,7 +18,7 @@ export default function VehicleFile() {
   return (
     <div className="vehicle-file">
       <div className="page-header">
-        <Link to={`/vehicles/${id}`} className="btn btn-outline">← Volver</Link>
+        <Link to={`/vehicles/${id}`} className="btn btn-outline"><LuArrowLeft aria-hidden="true" /> Volver</Link>
         <div>
           <h1>Expediente - {vehicle?.plate}</h1>
           <p className="subtitle">Documentos y archivos del vehículo</p>
@@ -30,7 +31,7 @@ export default function VehicleFile() {
           <div className="documents-list">
             {documents.map((doc) => (
               <div key={doc.id} className="document-item">
-                <div className="document-icon">📄</div>
+                <div className="document-icon" aria-hidden="true"><LuFileText /></div>
                 <div className="document-info">
                   <p className="document-name">{doc.name}</p>
                   <p className="document-meta">{doc.type} • {doc.size} • {doc.date}</p>
@@ -49,7 +50,7 @@ export default function VehicleFile() {
         <div className="card-header">Subir Documento</div>
         <div className="card-body">
           <div className="upload-area">
-            <p>📁 Arrastra archivos aquí o</p>
+            <p><LuUpload aria-hidden="true" /> Arrastra archivos aquí o</p>
             <button className="btn btn-secondary">Seleccionar Archivo</button>
           </div>
         </div>

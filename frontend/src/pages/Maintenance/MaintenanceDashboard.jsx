@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import * as XLSX from 'xlsx';
 import NotificationModal from '../../components/Notifications/NotificationModal';
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog';
+import { LuChevronDown, LuDownload, LuFileSpreadsheet, LuPlus, LuSearchX, LuWrench } from 'react-icons/lu';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
+import FilterPanel from '../../components/FilterPanel/FilterPanel';
 import { getVehicleSelectorLabel } from '../../utils/vehicleLabels';
-import { formatImportErrors, normalizeLookup, parseMaintenanceImport, readExcelFile } from '../../utils/excelImport';
+import { formatImportErrors, loadXlsx, normalizeLookup, parseMaintenanceImport, readExcelFile } from '../../utils/excelImport';
 import '../../components/Notifications/NotificationModal.css';
 import '../Vehicles/Sections/VehicleMaintenanceSection.css';
 import GlobalMaintenanceRecordModal from './GlobalMaintenanceRecordModal';
@@ -124,8 +126,8 @@ const buildTimeRemainingLabel = (targetDate) => {
   target.setHours(0, 0, 0, 0);
   const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   if (diffDays === 0) return 'Hoy';
-  if (diffDays < 0) return `Vencido por ${Math.abs(diffDays)} dia(s)`;
-  return `Faltan ${diffDays} dia(s)`;
+  if (diffDays < 0) return `Vencido por ${Math.abs(diffDays)} día(s)`;
+  return `Faltan ${diffDays} día(s)`;
 };
 
 const buildDistanceRemainingLabel = (currentMileage, dueMileage) => {
@@ -166,7 +168,7 @@ const buildOilTrackingItem = (vehicle, maintenanceRecords, gasolineRecords) => {
       sortScore: Number.POSITIVE_INFINITY,
       note: !latestOilChange
         ? 'Sin cambio de aceite registrado'
-        : 'Sin parametros de cambio de aceite'
+        : 'Sin parámetros de cambio de aceite'
     };
   }
 
@@ -222,8 +224,8 @@ const buildOilTrackingItem = (vehicle, maintenanceRecords, gasolineRecords) => {
     overdue,
     timeProgress,
     distanceProgress,
-    timeRemainingLabel: hasTimeConfig ? buildTimeRemainingLabel(dueDate) : 'Sin parametro por tiempo',
-    distanceRemainingLabel: hasDistanceConfig ? buildDistanceRemainingLabel(currentMileage, dueMileage) : 'Sin parametro por km',
+    timeRemainingLabel: hasTimeConfig ? buildTimeRemainingLabel(dueDate) : 'Sin parámetro por tiempo',
+    distanceRemainingLabel: hasDistanceConfig ? buildDistanceRemainingLabel(currentMileage, dueMileage) : 'Sin parámetro por km',
     sortScore
   };
 };
@@ -436,7 +438,7 @@ export default function MaintenanceDashboard() {
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: recordId ? 'Mantenimiento actualizado correctamente' : 'Mantenimiento registrado correctamente'
     });
   };
@@ -542,7 +544,7 @@ export default function MaintenanceDashboard() {
     setSelectedRecord(null);
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Registro eliminado correctamente'
     });
   };
@@ -586,7 +588,7 @@ export default function MaintenanceDashboard() {
     }
   };
 
-  const handleDownloadReport = () => {
+  const handleDownloadReport = async () => {
     if (filteredRecords.length === 0) {
       setNotification({
         type: 'error',
@@ -621,6 +623,14 @@ export default function MaintenanceDashboard() {
       ...rows.map((row) => headers.map((header) => row[header]))
     ];
 
+    let XLSX;
+    try {
+      XLSX = await loadXlsx();
+    } catch (loadError) {
+      setNotification({ type: 'error', title: 'No se pudo generar el reporte', message: loadError.message });
+      return;
+    }
+
     const worksheet = XLSX.utils.aoa_to_sheet(sheetData);
     worksheet['!cols'] = headers.map((header) => ({ wch: Math.max(header.length + 2, 16) }));
 
@@ -643,68 +653,93 @@ export default function MaintenanceDashboard() {
 
   if (loading) {
     return (
-      <div className='gasoline-dashboard-state'>
-        <div className='spinner' />
-        <p>Cargando historial global de mantenimiento...</p>
+      <div className='maintenance-section fuel-ops-page'>
+        <PageSkeleton tiles={4} panels={1} rows={3} label='Cargando historial global de mantenimiento…' />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className='gasoline-dashboard-state gasoline-dashboard-error'>
-        <p>{error}</p>
-        <button type='button' className='maintenance-add-btn' onClick={() => window.location.reload()}>
-          Reintentar
-        </button>
+      <div className='maintenance-section fuel-ops-page'>
+        <PageState
+          variant='error'
+          boxed
+          title='No pudimos cargar el historial de mantenimiento'
+          text={error}
+          action={(
+            <button type='button' className='btn btn-primary' onClick={() => window.location.reload()}>
+              Reintentar
+            </button>
+          )}
+        />
       </div>
     );
   }
 
+  const activeFilterCount = [
+    filters.search.trim(),
+    filters.vehicleId !== 'todos',
+    filters.maintenanceType !== 'todos',
+    filters.provider !== 'todos',
+    filters.dateFrom,
+    filters.dateTo
+  ].filter(Boolean).length;
+
+  const clearFilters = () => setFilters({
+    search: '',
+    vehicleId: 'todos',
+    maintenanceType: 'todos',
+    provider: 'todos',
+    dateFrom: '',
+    dateTo: ''
+  });
+
   return (
-    <div className='maintenance-section maintenance-dashboard-page'>
-      <div className='section-header'>
-        <div className='header-left'>
-          <div className='header-info'>
-            <h2>Mantenimiento</h2>
-            <p className='header-caption'>
-              Bitacora global de mantenimientos para toda la flotilla con alertas de cambio de aceite y acceso directo por unidad.
-            </p>
-          </div>
-          <div className='dashboard-header-actions'>
+    <div className='maintenance-section maintenance-dashboard-page fuel-ops-page'>
+      <PageHeader
+        eyebrow='Flotilla'
+        title='Mantenimiento'
+        caption='Bitácora global de mantenimientos para toda la flotilla con alertas de cambio de aceite y acceso directo por unidad.'
+        actions={(
+          <>
             <input ref={importInputRef} className='excel-import-input' type='file' accept='.xlsx,.xls' onChange={handleImportExcel} />
-            <button type='button' className='maintenance-add-btn secondary' onClick={() => importInputRef.current?.click()} disabled={importingExcel}>
-              {importingExcel ? 'Subiendo...' : 'Subir Excel'}
+            <button type='button' className='btn btn-outline' onClick={() => importInputRef.current?.click()} disabled={importingExcel}>
+              <LuFileSpreadsheet aria-hidden='true' />
+              {importingExcel ? 'Subiendo…' : 'Subir Excel'}
             </button>
-            <button type='button' className='maintenance-add-btn' onClick={handleDownloadReport}>Descargar reporte</button>
-          </div>
-        </div>
-      </div>
+            <button type='button' className='btn btn-primary' onClick={handleDownloadReport}>
+              <LuDownload aria-hidden='true' />
+              Descargar reporte
+            </button>
+          </>
+        )}
+      />
 
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Resumen</h3>
-            <p>Consulta costos, servicios registrados y unidades proximas a cambio de aceite.</p>
+            <h2>Resumen</h2>
+            <p>Consulta costos, servicios registrados y unidades próximas a cambio de aceite.</p>
           </div>
         </div>
 
         <div className='gasoline-summary-grid'>
           <div className='gasoline-summary-card'>
             <span>Costo total</span>
-            <strong>{formatCurrency(totals.totalCost)}</strong>
+            <strong className='vx-num'>{formatCurrency(totals.totalCost)}</strong>
           </div>
           <div className='gasoline-summary-card'>
             <span>Registros</span>
-            <strong>{filteredRecords.length}</strong>
+            <strong className='vx-num'>{formatNumber(filteredRecords.length, 0)}</strong>
           </div>
           <div className='gasoline-summary-card'>
             <span>Cambios de aceite</span>
-            <strong>{totals.oilChanges}</strong>
+            <strong className='vx-num'>{formatNumber(totals.oilChanges, 0)}</strong>
           </div>
           <div className='gasoline-summary-card'>
             <span>Unidades en alerta</span>
-            <strong>{alertCount}</strong>
+            <strong className='vx-num'>{formatNumber(alertCount, 0)}</strong>
           </div>
         </div>
       </div>
@@ -712,16 +747,14 @@ export default function MaintenanceDashboard() {
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Proximos cambios de aceite</h3>
-            <p>Las unidades se ordenan de la mas urgente a la menos urgente. Al hacer click abres su modulo de mantenimiento.</p>
+            <h2>Próximos cambios de aceite</h2>
+            <p>Las unidades se ordenan de la más urgente a la menos urgente. Selecciona una unidad para abrir su módulo de mantenimiento.</p>
           </div>
         </div>
 
         <div className='oil-alert-list'>
           {oilTrackingRows.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>No hay vehiculos disponibles para analizar.</p>
-            </div>
+            <PageState boxed title='Sin vehículos para analizar' text='No hay vehículos disponibles para analizar.' />
           ) : (
             visibleOilTrackingRows.map((item) => (
               <button
@@ -732,7 +765,7 @@ export default function MaintenanceDashboard() {
               >
                 <div className='oil-alert-main'>
                   <strong>{item.vehicle.placa || 'Sin placa'}</strong>
-                  <span>{item.vehicle.numero_economico || '-'} · {item.vehicle.descripcion || item.vehicle.propietario_nombre || 'Sin descripcion'}</span>
+                  <span>{item.vehicle.numero_economico || '-'} · {item.vehicle.descripcion || item.vehicle.propietario_nombre || 'Sin descripción'}</span>
                 </div>
 
                 <div className='oil-alert-meta'>
@@ -741,7 +774,7 @@ export default function MaintenanceDashboard() {
                     <>
                       <span>{item.timeRemainingLabel}</span>
                       <span>{item.distanceRemainingLabel}</span>
-                      <span>Ultimo: {formatDate(item.latestOilChange?.fecha_servicio)}</span>
+                      <span>Último: {formatDate(item.latestOilChange?.fecha_servicio)}</span>
                     </>
                   ) : (
                     <span>{item.note}</span>
@@ -758,8 +791,8 @@ export default function MaintenanceDashboard() {
             aria-expanded={showAllOilTrackingRows}
             onClick={() => setShowAllOilTrackingRows((current) => !current)}
           >
-            <span>{showAllOilTrackingRows ? 'Mostrar solo los 3 primeros' : `Mostrar ${hiddenOilTrackingCount} vehiculo(s) mas`}</span>
-            <span className={`oil-alert-toggle-icon ${showAllOilTrackingRows ? 'expanded' : ''}`} aria-hidden='true'>⌄</span>
+            <span>{showAllOilTrackingRows ? 'Mostrar solo los 3 primeros' : `Mostrar ${hiddenOilTrackingCount} vehículo(s) más`}</span>
+            <LuChevronDown className={`oil-alert-toggle-icon ${showAllOilTrackingRows ? 'expanded' : ''}`} aria-hidden='true' />
           </button>
         )}
       </div>
@@ -767,14 +800,16 @@ export default function MaintenanceDashboard() {
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Historial global</h3>
-            <p>Se muestran del mas reciente al mas antiguo y puedes filtrar por unidad, tipo, proveedor y fechas.</p>
+            <h2>Historial global</h2>
+            <p>Se muestran del más reciente al más antiguo y puedes filtrar por unidad, tipo, proveedor y fechas.</p>
           </div>
-          <button type='button' className='maintenance-add-btn' onClick={openNewRecordModal}>
+          <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+            <LuPlus aria-hidden='true' />
             Agregar mantenimiento
           </button>
         </div>
 
+        <FilterPanel activeCount={activeFilterCount}>
         <div className='gasoline-filter-row maintenance-filter-row'>
           <div className='records-search-field'>
             <label htmlFor='maintenance-global-search'>Buscar</label>
@@ -783,12 +818,12 @@ export default function MaintenanceDashboard() {
               type='search'
               value={filters.search}
               onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
-              placeholder='Titulo, placa, numero economico, proveedor u observaciones'
+              placeholder='Título, placa, número económico, proveedor u observaciones'
             />
           </div>
 
           <label>
-            Vehiculo
+            Vehículo
             <select
               value={filters.vehicleId}
               onChange={(event) => setFilters((current) => ({ ...current, vehicleId: event.target.value }))}
@@ -846,19 +881,36 @@ export default function MaintenanceDashboard() {
             />
           </label>
         </div>
+        {activeFilterCount > 0 ? (
+          <div className='fuel-ops-filter-footer'>
+            <span className='vx-num'>{filteredRecords.length} de {maintenanceRecords.length} mantenimientos</span>
+            <button type='button' className='btn btn-outline btn-sm' onClick={clearFilters}>Limpiar filtros</button>
+          </div>
+        ) : null}
+        </FilterPanel>
 
         <div className='maintenance-records-list'>
           {maintenanceRecords.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>Aun no hay mantenimientos globales registrados.</p>
-              <button type='button' className='maintenance-add-btn maintenance-add-btn-inline' onClick={openNewRecordModal}>
-                Registrar primer mantenimiento
-              </button>
-            </div>
+            <PageState
+              boxed
+              icon={LuWrench}
+              title='Aún no hay mantenimientos globales registrados'
+              text='Registra el primer servicio para llevar costos, proveedores y cambios de aceite por unidad.'
+              action={(
+                <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+                  <LuPlus aria-hidden='true' />
+                  Registrar primer mantenimiento
+                </button>
+              )}
+            />
           ) : filteredRecords.length === 0 ? (
-            <div className='maintenance-empty-state'>
-              <p>No hay registros que coincidan con los filtros actuales.</p>
-            </div>
+            <PageState
+              boxed
+              icon={LuSearchX}
+              title='Sin coincidencias'
+              text='No hay registros que coincidan con los filtros actuales.'
+              action={<button type='button' className='btn btn-outline' onClick={clearFilters}>Limpiar filtros</button>}
+            />
           ) : (
             filteredRecords.map((record) => {
               const files = extractFiles(record);
@@ -867,9 +919,9 @@ export default function MaintenanceDashboard() {
                 <div key={record.id} className='maintenance-record-card gasoline-global-card'>
                   <div className='maintenance-record-top'>
                     <div>
-                      <h4>{record.titulo || 'Sin titulo'}</h4>
+                      <h3>{record.titulo || 'Sin título'}</h3>
                       <p className='maintenance-record-type'>
-                        {record.vehiculo_placa || '-'} · {record.vehiculo_descripcion || 'Sin descripcion'}
+                        {record.vehiculo_placa || '-'} · {record.vehiculo_descripcion || 'Sin descripción'}
                       </p>
                       <p className='maintenance-record-type'>
                         {record.tipo_mantenimiento || 'Sin tipo'}
@@ -881,7 +933,7 @@ export default function MaintenanceDashboard() {
                       <button type='button' className='ghost-btn' onClick={() => openViewRecordModal(record)}>Ver</button>
                       <button type='button' className='ghost-btn' onClick={() => openEditRecordModal(record)}>Editar</button>
                       <button type='button' className='ghost-btn' onClick={() => navigate(`/vehicles/${record.vehiculo_id}/edit?section=maintenance&maintenanceId=${record.id}`)}>
-                        Ir al vehiculo
+                        Ir al vehículo
                       </button>
                       <button type='button' className='danger-btn' onClick={() => setPendingDeleteRecordId(record.id)}>Eliminar</button>
                     </div>
@@ -891,15 +943,15 @@ export default function MaintenanceDashboard() {
                     <div><span className='record-label'>Fecha</span><strong>{formatDate(record.fecha_servicio)}</strong></div>
                     <div><span className='record-label'>Costo</span><strong>{formatCurrency(record.costo)}</strong></div>
                     <div><span className='record-label'>Proveedor</span><strong>{record.proveedor || '-'}</strong></div>
-                    <div><span className='record-label'>Numero economico</span><strong>{record.vehiculo_numero_economico || '-'}</strong></div>
+                    <div><span className='record-label'>Número económico</span><strong>{record.vehiculo_numero_economico || '-'}</strong></div>
                     <div><span className='record-label'>Placa</span><strong>{record.vehiculo_placa || '-'}</strong></div>
                     <div><span className='record-label'>Fuente km base</span><strong>{record.kilometraje_base_fuente || '-'}</strong></div>
                   </div>
 
                   <div className='maintenance-record-body'>
                     <div>
-                      <span className='record-label'>Descripcion</span>
-                      <p>{record.descripcion || 'Sin descripcion'}</p>
+                      <span className='record-label'>Descripción</span>
+                      <p>{record.descripcion || 'Sin descripción'}</p>
                     </div>
                     <div>
                       <span className='record-label'>Observaciones</span>

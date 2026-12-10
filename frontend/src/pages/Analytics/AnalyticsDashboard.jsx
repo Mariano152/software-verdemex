@@ -4,10 +4,12 @@ import PipasAnalyticsDashboard from '../PipasAnalytics/PipasAnalyticsDashboard';
 import DriverAnalyticsDashboard from '../DriverAnalytics/DriverAnalyticsDashboard';
 import RouteAnalyticsDashboard from '../RouteAnalytics/RouteAnalyticsDashboard';
 import './AnalyticsDashboard.css';
+import { PageSkeleton, PageState } from '../../components/PageState/PageState';
 
 const MONTH_LABELS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MONTH_LABELS_LONG = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const CHART_PALETTE = ['#2563eb', '#06b6d4', '#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#6366f1', '#f59e0b', '#14b8a6'];
+// Paleta categórica de la marca (verdes, tierra y acentos fríos apagados). Hex porque se concatena con opacidad (`${color}aa`).
+const CHART_PALETTE = ['#2b7a1e', '#0e7490', '#b45309', '#5c8a00', '#2f5f8a', '#1a4d26', '#6b4f9e', '#c2850c', '#a4382a', '#3f8f6b', '#8a6d3b', '#4f6d7a'];
 const GASOLINE_RECORDS_UPDATED_EVENT = 'gasoline-records-updated';
 const GASOLINE_RECORDS_UPDATED_STORAGE_KEY = 'gasoline-records-updated-at';
 
@@ -434,7 +436,7 @@ const filterGasolineRecords = ({ records, filters }) => {
     const matchesOperator = filters.operator === 'todos' ? true : String(record.operador || '') === filters.operator;
     const matchesFuelType = filters.fuelType === 'todos' ? true : normalizeFuelType(record.tipo_combustible) === filters.fuelType;
     const matchesComplete = filters.onlyComplete ? Number(record.litros || 0) > 0 && Number(record.kilometros_recorridos || 0) > 0 : true;
-    const matchesFirstLoad = filters.includeFirstLoads ? true : !Boolean(record.primera_carga);
+    const matchesFirstLoad = filters.includeFirstLoads ? true : !record.primera_carga;
 
     const searchableText = [
       record.titulo,
@@ -1013,9 +1015,12 @@ const MultiMetricTrendChart = ({
   const [hoveredKey, setHoveredKey] = useState(null);
   const [tooltip, setTooltip] = useState(null);
 
-  useEffect(() => {
+  // Reinicia la selección cuando cambian los datos (ajuste durante el render, sin efecto).
+  const [prevData, setPrevData] = useState(data);
+  if (prevData !== data) {
+    setPrevData(data);
     setSelectedKey(data[data.length - 1]?.key || null);
-  }, [data]);
+  }
 
   const visibleSeries = seriesOptions.filter((series) => activeSeries.includes(series.key));
 
@@ -1181,9 +1186,12 @@ const SimpleBarChart = ({ data, emptyMessage, activeLabel, rowDetail, valueForma
   const [hoveredKey, setHoveredKey] = useState(null);
   const maxAmount = Math.max(...data.map((item) => Number(item[metricKey] || 0)), 0);
 
-  useEffect(() => {
+  // Reinicia la selección cuando cambian los datos (ajuste durante el render, sin efecto).
+  const [prevData, setPrevData] = useState(data);
+  if (prevData !== data) {
+    setPrevData(data);
     setSelectedKey(data[0]?.key || null);
-  }, [data]);
+  }
 
   if (!data.length) {
     return (
@@ -1250,9 +1258,12 @@ const VerticalBarChart = ({ data, emptyMessage, valueFormatter, activeCards }) =
   const [hoveredKey, setHoveredKey] = useState(null);
   const maxValue = Math.max(...data.map((item) => Number(item.averageEfficiency || 0)), 0);
 
-  useEffect(() => {
+  // Reinicia la selección cuando cambian los datos (ajuste durante el render, sin efecto).
+  const [prevData, setPrevData] = useState(data);
+  if (prevData !== data) {
+    setPrevData(data);
     setSelectedKey(data[data.length - 1]?.key || null);
-  }, [data]);
+  }
 
   if (!data.length) return <div className='analytics-empty-panel'><p>{emptyMessage}</p></div>;
 
@@ -1293,9 +1304,9 @@ const VerticalBarChart = ({ data, emptyMessage, valueFormatter, activeCards }) =
 
 const FleetTypeStatusChart = ({ data }) => {
   const statusOptions = [
-    { key: 'activo', label: 'Activo', color: '#22c55e' },
-    { key: 'mantenimiento', label: 'En mantenimiento', color: '#f59e0b' },
-    { key: 'inactivo', label: 'Inactivo', color: '#ef4444' }
+    { key: 'activo', label: 'Activo', color: '#2f8f3a' },
+    { key: 'mantenimiento', label: 'En mantenimiento', color: '#d97706' },
+    { key: 'inactivo', label: 'Inactivo', color: '#c24132' }
   ];
   const maxTotal = Math.max(...data.map((item) => item.total), 1);
 
@@ -1332,9 +1343,12 @@ const DonutBreakdown = ({ title, subtitle, rows, emptyMessage, valueFormatter, m
   const [activeKey, setActiveKey] = useState(rows[0]?.key || null);
   const total = rows.reduce((sum, row) => sum + Number(row[metricKey] || 0), 0);
 
-  useEffect(() => {
+  // Reinicia la selección cuando cambian las filas (ajuste durante el render, sin efecto).
+  const [prevRows, setPrevRows] = useState(rows);
+  if (prevRows !== rows) {
+    setPrevRows(rows);
     setActiveKey(rows[0]?.key || null);
-  }, [rows]);
+  }
 
   if (!rows.length) {
     return (
@@ -1357,7 +1371,8 @@ const DonutBreakdown = ({ title, subtitle, rows, emptyMessage, valueFormatter, m
   const strokeWidth = 28;
   const circumference = 2 * Math.PI * radius;
   const activeRow = rows.find((row) => row.key === activeKey) || rows[0];
-  let offset = 0;
+  const segmentLengths = rows.map((row) => (total > 0 ? circumference * (Number(row[metricKey] || 0) / total) : 0));
+  const segmentOffsets = segmentLengths.map((_, index) => segmentLengths.slice(0, index).reduce((sum, length) => sum + length, 0));
 
   return (
     <div className='analytics-panel'>
@@ -1372,14 +1387,11 @@ const DonutBreakdown = ({ title, subtitle, rows, emptyMessage, valueFormatter, m
       <div className='analytics-donut-layout'>
         <div className='analytics-chart-surface-center'>
           <svg viewBox='0 0 220 220' className='analytics-donut-chart' role='img' aria-label={title}>
-            <circle cx='110' cy='110' r={radius} fill='none' stroke='#eef4f6' strokeWidth={strokeWidth} />
-            {rows.map((row) => {
-              const value = Number(row[metricKey] || 0);
-              const ratio = total > 0 ? value / total : 0;
-              const length = circumference * ratio;
+            <circle cx='110' cy='110' r={radius} fill='none' stroke='#eef4eb' strokeWidth={strokeWidth} />
+            {rows.map((row, index) => {
+              const length = segmentLengths[index];
               const dashArray = `${length} ${circumference - length}`;
-              const dashOffset = -offset;
-              offset += length;
+              const dashOffset = -segmentOffsets[index];
               return (
                 <circle
                   key={row.key}
@@ -1833,9 +1845,9 @@ export default function AnalyticsDashboard() {
   ), [maintenanceDetailRecords]);
 
   const fleetStatusRows = useMemo(() => ([
-    { key: 'activo', label: 'Activos', color: '#22c55e' },
-    { key: 'mantenimiento', label: 'En mantenimiento', color: '#f59e0b' },
-    { key: 'inactivo', label: 'Inactivos', color: '#64748b' }
+    { key: 'activo', label: 'Activos', color: '#2f8f3a' },
+    { key: 'mantenimiento', label: 'En mantenimiento', color: '#d97706' },
+    { key: 'inactivo', label: 'Inactivos', color: '#647067' }
   ].map((definition) => {
     const count = vehicles.filter((vehicle) => normalizeVehicleStatus(vehicle.estado) === definition.key).length;
     return { ...definition, totalAmount: count, recordsCount: count };
@@ -1878,6 +1890,49 @@ export default function AnalyticsDashboard() {
     [maintenanceFilters.dateFrom, maintenanceFilters.dateTo]
   );
 
+  // Recortes/ordenamientos para las gráficas: memorizados para que la selección de cada
+  // gráfica solo se reinicie cuando cambian los datos, no en cada render.
+  const gasolineVehicleChartRows = useMemo(() => {
+    const byLiters = [...gasolineVehicleRows].sort((a, b) => Number(b.totalLiters || 0) - Number(a.totalLiters || 0));
+    const byKm = [...gasolineVehicleRows].sort((a, b) => Number(b.totalKm || 0) - Number(a.totalKm || 0));
+    return {
+      top6: gasolineVehicleRows.slice(0, 6),
+      top12: gasolineVehicleRows.slice(0, 12),
+      byLiters6: byLiters.slice(0, 6),
+      byLiters12: byLiters.slice(0, 12),
+      byKm12: byKm.slice(0, 12)
+    };
+  }, [gasolineVehicleRows]);
+  const gasolineProviderChartRows = useMemo(
+    () => ({ top6: gasolineProviderRows.slice(0, 6), top12: gasolineProviderRows.slice(0, 12) }),
+    [gasolineProviderRows]
+  );
+  const gasolineFuelChartRows = useMemo(
+    () => ({ top6: gasolineFuelRows.slice(0, 6), top12: gasolineFuelRows.slice(0, 12) }),
+    [gasolineFuelRows]
+  );
+  const gasolineEfficiencyTop12 = useMemo(() => gasolineEfficiencyRows.slice(0, 12), [gasolineEfficiencyRows]);
+  const maintenanceVehicleChartRows = useMemo(
+    () => ({
+      top6: maintenanceVehicleRows.slice(0, 6),
+      top10: maintenanceVehicleRows.slice(0, 10),
+      top12: maintenanceVehicleRows.slice(0, 12)
+    }),
+    [maintenanceVehicleRows]
+  );
+  const maintenanceProviderChartRows = useMemo(
+    () => ({ top6: maintenanceProviderRows.slice(0, 6), top12: maintenanceProviderRows.slice(0, 12) }),
+    [maintenanceProviderRows]
+  );
+  const maintenanceTypeChartRows = useMemo(
+    () => ({
+      top6: maintenanceTypeRows.slice(0, 6),
+      top12: maintenanceTypeRows.slice(0, 12),
+      byCount12: [...maintenanceTypeRows].sort((a, b) => b.recordsCount - a.recordsCount).slice(0, 12)
+    }),
+    [maintenanceTypeRows]
+  );
+
   const toggleTrendMetric = (setter, current, key) => {
     if (current.includes(key)) {
       setter(current.length === 1 ? current : current.filter((item) => item !== key));
@@ -1902,21 +1957,19 @@ export default function AnalyticsDashboard() {
 
   if (loading) {
     return (
-      <div className='analytics-state'>
-        <div className='spinner' />
-        <p>Cargando análisis operativo...</p>
-      </div>
+      <PageSkeleton tiles={4} panels={3} label='Cargando análisis operativo…' />
     );
   }
 
   if (error) {
     return (
-      <div className='analytics-state analytics-state-error'>
-        <p>{error}</p>
-        <button type='button' className='analytics-primary-btn' onClick={() => window.location.reload()}>
-          Reintentar
-        </button>
-      </div>
+      <PageState
+        variant='error'
+        boxed
+        title='No pudimos cargar el análisis'
+        text={error}
+        action={<button type='button' className='btn btn-primary' onClick={() => window.location.reload()}>Reintentar</button>}
+      />
     );
   }
 
@@ -2108,7 +2161,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Vehículos con más litros cargados'
               subtitle='Top de unidades por volumen total de combustible dentro del rango actual.'
-              rows={[...gasolineVehicleRows].sort((a, b) => Number(b.totalLiters || 0) - Number(a.totalLiters || 0)).slice(0, 12)}
+              rows={gasolineVehicleChartRows.byLiters12}
               emptyMessage='No hay vehículos suficientes para mostrar litros cargados.'
               metricKey='totalLiters'
               valueFormatter={(value) => `${formatNumber(value)} L`}
@@ -2117,7 +2170,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Vehículos con más kilómetros recorridos'
               subtitle='Top de unidades por distancia acumulada registrada dentro del filtro actual.'
-              rows={[...gasolineVehicleRows].sort((a, b) => Number(b.totalKm || 0) - Number(a.totalKm || 0)).slice(0, 12)}
+              rows={gasolineVehicleChartRows.byKm12}
               emptyMessage='No hay vehículos suficientes para mostrar kilómetros recorridos.'
               metricKey='totalKm'
               valueFormatter={(value) => `${formatNumber(value)} km`}
@@ -2129,7 +2182,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Vehículos con mayor gasto'
               subtitle='Top de unidades por monto invertido en el rango actual.'
-              rows={gasolineVehicleRows.slice(0, 12)}
+              rows={gasolineVehicleChartRows.top12}
               emptyMessage='No hay vehículos suficientes para mostrar.'
               metricKey='totalAmount'
               valueFormatter={formatCurrency}
@@ -2139,7 +2192,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Proveedores con mayor gasto'
               subtitle='Concentración de compra dentro del filtro actual.'
-              rows={gasolineProviderRows.slice(0, 12)}
+              rows={gasolineProviderChartRows.top12}
               emptyMessage='No hay proveedores dentro del filtro actual.'
               metricKey='totalAmount'
               valueFormatter={formatCurrency}
@@ -2152,7 +2205,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Tipos con mayor gasto'
               subtitle='Comparativo por mezcla de combustible dentro del rango actual.'
-              rows={gasolineFuelRows.slice(0, 12)}
+              rows={gasolineFuelChartRows.top12}
               emptyMessage='No hay tipos de combustible suficientes para comparar.'
               metricKey='totalAmount'
               valueFormatter={formatCurrency}
@@ -2162,7 +2215,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Rendimiento por vehículo'
               subtitle='Referencia rápida para detectar unidades más y menos eficientes.'
-              rows={gasolineEfficiencyRows.slice(0, 12)}
+              rows={gasolineEfficiencyTop12}
               emptyMessage='No hay suficientes datos completos para calcular rendimiento por vehículo.'
               metricKey='averageEfficiency'
               valueFormatter={(value) => `${formatNumber(value)} km/L`}
@@ -2238,7 +2291,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución del gasto por vehículo'
               subtitle='Participación de cada unidad dentro del gasto del periodo.'
-              rows={gasolineVehicleRows.slice(0, 6)}
+              rows={gasolineVehicleChartRows.top6}
               emptyMessage='No hay vehículos suficientes para mostrar la distribución.'
               valueFormatter={formatCurrency}
               dateCaption={gasolineDateCaption}
@@ -2246,7 +2299,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución del gasto por proveedor'
               subtitle='Cómo se reparte la compra de combustible entre proveedores.'
-              rows={gasolineProviderRows.slice(0, 6)}
+              rows={gasolineProviderChartRows.top6}
               emptyMessage='No hay proveedores suficientes para mostrar la distribución.'
               valueFormatter={formatCurrency}
               dateCaption={gasolineDateCaption}
@@ -2257,7 +2310,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución de litros consumidos'
               subtitle='Participación por vehículo según el volumen total cargado en el periodo.'
-              rows={[...gasolineVehicleRows].sort((a, b) => Number(b.totalLiters || 0) - Number(a.totalLiters || 0)).slice(0, 6)}
+              rows={gasolineVehicleChartRows.byLiters6}
               emptyMessage='No hay vehículos suficientes para mostrar la distribución de litros.'
               valueFormatter={(value) => `${formatNumber(value)} L`}
               metricKey='totalLiters'
@@ -2266,7 +2319,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución por tipo de combustible'
               subtitle='Peso relativo de cada tipo de combustible dentro del periodo.'
-              rows={gasolineFuelRows.slice(0, 6)}
+              rows={gasolineFuelChartRows.top6}
               emptyMessage='No hay tipos de combustible suficientes para mostrar la distribución.'
               valueFormatter={formatCurrency}
               dateCaption={gasolineDateCaption}
@@ -2287,7 +2340,7 @@ export default function AnalyticsDashboard() {
                 <p>No hay registros que coincidan con los filtros actuales.</p>
               </div>
             ) : (
-              <div className='analytics-records-table-wrapper analytics-records-table-wrapper-scroll'>
+              <div className='analytics-records-table-wrapper analytics-records-table-wrapper-scroll table-scroll' tabIndex={0} role='region' aria-label='Registros recientes de diesel'>
                 <table className='analytics-records-table'>
                   <thead>
                     <tr>
@@ -2449,7 +2502,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución del costo por tipo'
               subtitle='Cómo se reparte el gasto entre los tipos de mantenimiento.'
-              rows={maintenanceTypeRows.slice(0, 6)}
+              rows={maintenanceTypeChartRows.top6}
               emptyMessage='No hay tipos de mantenimiento suficientes para mostrar la distribución.'
               valueFormatter={formatCurrency}
               dateCaption={maintenanceDateCaption}
@@ -2457,7 +2510,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución del costo por proveedor'
               subtitle='Participación de cada proveedor dentro del costo total.'
-              rows={maintenanceProviderRows.slice(0, 6)}
+              rows={maintenanceProviderChartRows.top6}
               emptyMessage='No hay proveedores suficientes para mostrar la distribución.'
               valueFormatter={formatCurrency}
               dateCaption={maintenanceDateCaption}
@@ -2468,7 +2521,7 @@ export default function AnalyticsDashboard() {
             <DonutBreakdown
               title='Distribución del costo por vehículo'
               subtitle='Peso relativo de cada unidad dentro del mantenimiento del periodo.'
-              rows={maintenanceVehicleRows.slice(0, 6)}
+              rows={maintenanceVehicleChartRows.top6}
               emptyMessage='No hay vehículos suficientes para mostrar la distribución.'
               valueFormatter={formatCurrency}
               dateCaption={maintenanceDateCaption}
@@ -2481,7 +2534,7 @@ export default function AnalyticsDashboard() {
                 </div>
               </div>
               <SimpleBarChart
-                data={maintenanceVehicleRows.slice(0, 10)}
+                data={maintenanceVehicleChartRows.top10}
                 emptyMessage='No hay vehículos suficientes para comparar mantenimiento.'
                 activeLabel='Vehículo activo'
                 rowDetail={(item) => `${item.recordsCount} servicio(s)`}
@@ -2499,7 +2552,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Vehículos con mayor costo'
               subtitle='Top de unidades por monto invertido en mantenimiento.'
-              rows={maintenanceVehicleRows.slice(0, 12)}
+              rows={maintenanceVehicleChartRows.top12}
               emptyMessage='No hay vehículos suficientes para mostrar.'
               metricKey='totalAmount'
               valueFormatter={formatCurrency}
@@ -2509,7 +2562,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Proveedores con mayor costo'
               subtitle='Concentración de gasto por proveedor dentro del filtro actual.'
-              rows={maintenanceProviderRows.slice(0, 12)}
+              rows={maintenanceProviderChartRows.top12}
               emptyMessage='No hay proveedores dentro del filtro actual.'
               metricKey='totalAmount'
               valueFormatter={formatCurrency}
@@ -2522,7 +2575,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Tipos con mayor costo'
               subtitle='Comparativo por tipo de mantenimiento dentro del rango actual.'
-              rows={maintenanceTypeRows.slice(0, 12)}
+              rows={maintenanceTypeChartRows.top12}
               emptyMessage='No hay tipos de mantenimiento suficientes para comparar.'
               metricKey='totalAmount'
               valueFormatter={formatCurrency}
@@ -2532,7 +2585,7 @@ export default function AnalyticsDashboard() {
             <DetailTable
               title='Tipos más frecuentes'
               subtitle='Ayuda a detectar los servicios más recurrentes del periodo.'
-              rows={[...maintenanceTypeRows].sort((a, b) => b.recordsCount - a.recordsCount).slice(0, 12)}
+              rows={maintenanceTypeChartRows.byCount12}
               emptyMessage='No hay suficientes registros para mostrar frecuencia.'
               metricKey='recordsCount'
               valueFormatter={(value) => formatNumber(value, 0)}
@@ -2555,7 +2608,7 @@ export default function AnalyticsDashboard() {
                 <p>No hay mantenimientos que coincidan con los filtros actuales.</p>
               </div>
             ) : (
-              <div className='analytics-records-table-wrapper analytics-records-table-wrapper-scroll'>
+              <div className='analytics-records-table-wrapper analytics-records-table-wrapper-scroll table-scroll' tabIndex={0} role='region' aria-label='Registros recientes de mantenimiento'>
                 <table className='analytics-records-table'>
                   <thead>
                     <tr>

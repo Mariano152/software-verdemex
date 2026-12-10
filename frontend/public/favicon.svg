@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Verdemex">
+  <rect width="64" height="64" rx="16" fill="#1a4d26"/>
+  <path d="M47 15C30 15 17 24 17 39c0 3.2.8 6 2.2 8.4C22 37 29 30.5 39 26c-8.5 5.3-14.5 12.6-17.6 22.4C24.3 50.6 28 52 32 52c11.6 0 17-10.4 17-22.5 0-5.7-.7-10.4-2-14.5Z" fill="#97d700"/>
+  <path d="M21.4 48.4C24.5 38.6 30.5 31.3 39 26" fill="none" stroke="#1a4d26" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

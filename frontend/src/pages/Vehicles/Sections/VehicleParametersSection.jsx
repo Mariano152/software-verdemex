@@ -46,7 +46,7 @@ const FIELD_GROUPS = [
       },
       {
         key: 'porcentaje_precaucion_menor',
-        label: 'Precaucion menor',
+        label: 'Precaución menor',
         type: 'number',
         min: '0',
         max: '100',
@@ -55,7 +55,7 @@ const FIELD_GROUPS = [
       },
       {
         key: 'porcentaje_precaucion_mayor',
-        label: 'Precaucion mayor',
+        label: 'Precaución mayor',
         type: 'number',
         min: '0',
         max: '100',
@@ -172,7 +172,7 @@ export default function VehicleParametersSection({
     setSaving(true);
     try {
       await onSave?.(formData);
-      setSuccessMessage('Parametros operativos guardados correctamente.');
+      setSuccessMessage('Parámetros operativos guardados correctamente.');
     } catch (error) {
       setErrorMessage(error.message || 'No se pudieron guardar los parametros.');
     } finally {
@@ -186,7 +186,7 @@ export default function VehicleParametersSection({
         <div className='vehicle-parameters-header-left'>
           <button type='button' className='btn-back' onClick={onBack}>Volver</button>
           <div>
-            <h2>Parametros del vehiculo</h2>
+            <h2>Parámetros del vehículo</h2>
             <p>
               Configura límites operativos de diesel y mantenimiento para {vehicle?.placa || 'la unidad'}.
             </p>
@@ -205,8 +205,8 @@ export default function VehicleParametersSection({
           <strong>{vehicle?.placa || '-'}</strong>
         </div>
         <div>
-          <span>Descripcion</span>
-          <strong>{vehicle?.numero_economico || vehicle?.placa || 'Sin numero economico'}</strong>
+          <span>Descripción</span>
+          <strong>{vehicle?.numero_economico || vehicle?.placa || 'Sin número económico'}</strong>
         </div>
         <div>
           <span>Estado actual</span>
@@ -247,7 +247,7 @@ export default function VehicleParametersSection({
       <div className='vehicle-parameters-notes'>
         <h3>Uso previsto</h3>
         <p>
-          Esta configuracion dejara lista la base para limitar litros cargados, clasificar rendimiento real en verde/amarillo/rojo
+          Esta configuración dejará lista la base para limitar litros cargados, clasificar rendimiento real en verde/amarillo/rojo
           y disparar alertas preventivas de cambio de aceite por tiempo o kilometraje.
         </p>
       </div>
@@ -258,7 +258,7 @@ export default function VehicleParametersSection({
       <div className='vehicle-parameters-actions'>
         <button type='button' className='secondary-btn' onClick={onBack}>Cancelar</button>
         <button type='button' className='primary-btn' onClick={handleSubmit} disabled={saving}>
-          {saving ? 'Guardando...' : 'Guardar parametros'}
+          {saving ? 'Guardando...' : 'Guardar parámetros'}
         </button>
       </div>
     </div>

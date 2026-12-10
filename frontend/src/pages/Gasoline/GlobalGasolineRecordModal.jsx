@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useId } from 'react';
 import usePopupTopScroll from '../../hooks/usePopupTopScroll';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import { FUEL_TYPE_OPTIONS, getFuelTypeLabel, normalizeFuelType } from '../../constants/fuelTypes';
 import { getVehicleSelectorLabel } from '../../utils/vehicleLabels';
 import '../Vehicles/Sections/MaintenanceRecordModal.css';
@@ -196,6 +197,7 @@ export default function GlobalGasolineRecordModal({
   const [existingFiles, setExistingFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [validationMessage, setValidationMessage] = useState('');
+  const titleId = useId();
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
 
@@ -256,6 +258,8 @@ export default function GlobalGasolineRecordModal({
   }, [inventoryRecords, isOpen, isNew, record, vehicles]);
 
   usePopupTopScroll(isOpen, [overlayRef, modalRef], [mode, record?.id]);
+
+  useDialogA11y({ isOpen, onClose, dialogRef: modalRef, overlayRef });
 
   const vehicleOptions = useMemo(() => vehicles.map((vehicle) => ({
     id: vehicle.id,
@@ -495,7 +499,7 @@ export default function GlobalGasolineRecordModal({
 
   const handleSubmit = async () => {
     if (!formData.vehiculo_id) {
-      setValidationMessage('Selecciona un vehiculo valido antes de guardar.');
+      setValidationMessage('Selecciona un vehículo válido antes de guardar.');
       return;
     }
 
@@ -535,12 +539,12 @@ export default function GlobalGasolineRecordModal({
     }
 
     if (!String(formData.placa_snapshot || '').trim()) {
-      setValidationMessage('La placa del vehiculo es obligatoria.');
+      setValidationMessage('La placa del vehículo es obligatoria.');
       return;
     }
 
     if (!String(formData.numero_economico_snapshot || '').trim()) {
-      setValidationMessage('El numero economico del vehiculo es obligatorio.');
+      setValidationMessage('El número económico del vehículo es obligatorio.');
       return;
     }
 
@@ -596,36 +600,37 @@ export default function GlobalGasolineRecordModal({
   };
 
   return (
-    <div ref={overlayRef} className='maintenance-modal-overlay' onClick={onClose}>
-      <div ref={modalRef} className='maintenance-modal global-gasoline-modal' onClick={(event) => event.stopPropagation()}>
+    <div ref={overlayRef} className='maintenance-modal-overlay' role='presentation'>
+      <div ref={modalRef} className='maintenance-modal global-gasoline-modal' role='dialog' aria-modal='true' aria-labelledby={titleId} tabIndex={-1}>
         <div className='maintenance-modal-header'>
           <div>
-            <h3>
+            <h3 id={titleId}>
               {isNew ? 'Nueva carga global de diesel' : isViewMode ? 'Detalle de la carga global' : 'Editar carga global'}
             </h3>
-            <p>Selecciona un vehiculo y registra la carga con sus medidores.</p>
+            <p>Selecciona un vehículo y registra la carga con sus medidores.</p>
           </div>
           <button type='button' className='maintenance-close-btn' onClick={onClose}>Cerrar</button>
         </div>
 
         <div className='maintenance-modal-grid'>
-          <div className='full-width global-gasoline-source-row'>
-            <button type='button' className={`global-toggle-btn ${formData.origen_carga === 'gasolinera' ? 'active' : ''}`} onClick={() => handleChange('origen_carga', 'gasolinera')} disabled={isViewMode}>
+          <h4 className='full-width vx-form-section-title'>Origen, vehículo y conductor</h4>
+          <div className='full-width global-gasoline-source-row' role='group' aria-label='Origen de la carga'>
+            <button type='button' className={`global-toggle-btn ${formData.origen_carga === 'gasolinera' ? 'active' : ''}`} aria-pressed={formData.origen_carga === 'gasolinera'} onClick={() => handleChange('origen_carga', 'gasolinera')} disabled={isViewMode}>
               Gasolinera
             </button>
-            <button type='button' className={`global-toggle-btn ${formData.origen_carga === 'pipa' ? 'active' : ''}`} onClick={() => handleChange('origen_carga', 'pipa')} disabled={isViewMode}>
+            <button type='button' className={`global-toggle-btn ${formData.origen_carga === 'pipa' ? 'active' : ''}`} aria-pressed={formData.origen_carga === 'pipa'} onClick={() => handleChange('origen_carga', 'pipa')} disabled={isViewMode}>
               Pipa
             </button>
           </div>
 
           <label className='full-width'>
-            <span>Vehiculo</span>
+            <span>Vehículo</span>
             <input
               list='global-gasoline-vehicles'
               value={vehicleSearch}
               onChange={(event) => handleVehicleSearchChange(event.target.value)}
               readOnly={isViewMode}
-              placeholder='Busca por numero economico, placa o tipo'
+              placeholder='Busca por número económico, placa o tipo'
             />
             <datalist id='global-gasoline-vehicles'>
               {vehicleOptions.map((vehicle) => (
@@ -672,6 +677,8 @@ export default function GlobalGasolineRecordModal({
               </p>
             </div>
           ) : null}
+
+          <h4 className='full-width vx-form-section-title'>Datos de la carga</h4>
 
           <label>
             <span>Tipo de combustible</span>
@@ -726,7 +733,7 @@ export default function GlobalGasolineRecordModal({
           </label>
 
           <label>
-            <span>Numero economico</span>
+            <span>Número económico</span>
             <input value={formData.numero_economico_snapshot} readOnly />
           </label>
 
@@ -734,6 +741,8 @@ export default function GlobalGasolineRecordModal({
             <span>Placa</span>
             <input value={formData.placa_snapshot} readOnly />
           </label>
+
+          <h4 className='full-width vx-form-section-title'>Medidores y montos</h4>
 
           <label>
             <span>Kilometraje actual</span>
@@ -755,7 +764,7 @@ export default function GlobalGasolineRecordModal({
           <label>
             <span>Litros</span>
             <input type='number' min='0.01' max={tankCapacity || undefined} step='0.01' value={formData.litros} onChange={(event) => handleChange('litros', event.target.value)} readOnly={isViewMode} />
-            {tankCapacity ? <small>Capacidad maxima configurada: {tankCapacity.toLocaleString('es-MX')} L</small> : null}
+            {tankCapacity ? <small>Capacidad máxima configurada: {tankCapacity.toLocaleString('es-MX')} L</small> : null}
           </label>
 
           <label>
@@ -774,15 +783,17 @@ export default function GlobalGasolineRecordModal({
           </label>
 
           <div className='full-width global-gasoline-toggle-row'>
-            <button type='button' className={`global-toggle-btn ${formData.primera_carga ? 'active' : ''}`} onClick={handleToggleFirstLoad} disabled={isViewMode}>
+            <button type='button' className={`global-toggle-btn ${formData.primera_carga ? 'active' : ''}`} aria-pressed={Boolean(formData.primera_carga)} onClick={handleToggleFirstLoad} disabled={isViewMode}>
               Primera carga
             </button>
             <p>
               {formData.primera_carga
                 ? 'Modo manual activado para kilometraje anterior.'
-                : 'Por defecto se toma el kilometraje actual de la carga anterior del vehiculo.'}
+                : 'Por defecto se toma el kilometraje actual de la carga anterior del vehículo.'}
             </p>
           </div>
+
+          <h4 className='full-width vx-form-section-title'>Indicadores calculados</h4>
 
           <div className='full-width global-gasoline-metrics'>
             <div><span>Km recorridos</span><strong>{kilometersTraveled > 0 ? kilometersTraveled.toLocaleString('es-MX') : '0'}</strong></div>
@@ -793,6 +804,8 @@ export default function GlobalGasolineRecordModal({
             <div><span>Precio por m3</span><strong>{pricePerM3.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })}</strong></div>
           </div>
 
+          <h4 className='full-width vx-form-section-title'>Notas y adjuntos</h4>
+
           <label className='full-width'>
             <span>Observaciones</span>
             <textarea rows={3} value={formData.observaciones} onChange={(event) => handleChange('observaciones', event.target.value)} readOnly={isViewMode} />
@@ -802,12 +815,13 @@ export default function GlobalGasolineRecordModal({
             <label className='full-width'>
               <span>Documentos adjuntos</span>
               <input type='file' multiple onChange={handleFileChange} />
+              <small className='vx-field-hint'>Máximo 25 MB por archivo.</small>
             </label>
           )}
         </div>
 
         {validationMessage && (
-          <div className='global-gasoline-validation'>
+          <div className='global-gasoline-validation' role='alert'>
             {validationMessage}
           </div>
         )}
@@ -850,7 +864,7 @@ export default function GlobalGasolineRecordModal({
             <>
               <button type='button' className='secondary-btn' onClick={onClose}>Cancelar</button>
               <button type='button' className='primary-btn' onClick={handleSubmit} disabled={loading}>
-                {loading ? 'Guardando...' : 'Guardar'}
+                {loading ? 'Guardando…' : 'Guardar'}
               </button>
             </>
           )}

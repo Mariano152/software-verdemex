@@ -136,3 +136,21 @@ export const getDocumentTimingInput = (vigencia, estatus, timeZone = DOCUMENT_ST
 
   return { tone, status, label };
 };
+
+/** Días que faltan para la vigencia (negativo si ya venció). null si no hay fecha válida. */
+export const getDocumentDaysRemaining = (vigencia, timeZone = DOCUMENT_STATUS_TIMEZONE) => {
+  if (!vigencia || vigencia === '__NO_APLICA__') return null;
+  const expiryDate = parseDateOnly(vigencia);
+  if (!expiryDate) return null;
+  const today = getTodayInTimeZone(timeZone);
+  return Math.round((expiryDate.getTime() - today.getTime()) / 86400000);
+};
+
+/** Texto corto que acompaña la fecha de vigencia para leerla sin depender del color. */
+export const getDocumentDaysRemainingLabel = (vigencia, timeZone = DOCUMENT_STATUS_TIMEZONE) => {
+  const days = getDocumentDaysRemaining(vigencia, timeZone);
+  if (days === null) return '';
+  if (days < 0) return `Venció hace ${Math.abs(days)} ${Math.abs(days) === 1 ? 'día' : 'días'}`;
+  if (days === 0) return 'Vence hoy';
+  return `Vence en ${days} ${days === 1 ? 'día' : 'días'}`;
+};

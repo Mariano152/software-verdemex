@@ -1,5 +1,7 @@
-import { useEffect } from 'react';
+import { useId, useRef } from 'react';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import { createPortal } from 'react-dom';
+import { LuFileText, LuTriangleAlert } from 'react-icons/lu';
 import './ConfirmDialog.css';
 
 export default function ConfirmDialog({
@@ -17,37 +19,44 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel
 }) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !loading) onCancel?.();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, loading, onCancel]);
+  const titleId = useId();
+  const messageId = useId();
+  const overlayRef = useRef(null);
+  const dialogRef = useRef(null);
+  const cancelRef = useRef(null);
+
+  // Mientras se procesa (loading) no se puede cerrar con Esc ni con clic en el fondo.
+  useDialogA11y({
+    isOpen,
+    onClose: loading ? undefined : onCancel,
+    dialogRef,
+    overlayRef,
+    // En confirmaciones, el foco inicial va a "Cancelar" (la opción segura).
+    getInitialFocus: () => cancelRef.current
+  });
 
   if (!isOpen || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className='confirm-dialog-overlay' role='presentation' onMouseDown={() => !loading && onCancel?.()}>
+    <div ref={overlayRef} className='confirm-dialog-overlay' role='presentation'>
       <section
+        ref={dialogRef}
         className={`confirm-dialog confirm-dialog-${tone}`}
-        role='dialog'
+        role={tone === 'danger' ? 'alertdialog' : 'dialog'}
         aria-modal='true'
-        aria-labelledby='confirm-dialog-title'
-        onMouseDown={(event) => event.stopPropagation()}
+        aria-labelledby={titleId}
+        aria-describedby={messageId}
+        aria-busy={loading || undefined}
+        tabIndex={-1}
       >
         <div className='confirm-dialog-icon' aria-hidden='true'>
-          <svg viewBox='0 0 24 24' focusable='false'>
-            <path d='M7 3h7l5 5v13H7z' />
-            <path d='M14 3v5h5M10 13h6M10 17h6' />
-          </svg>
+          {tone === 'danger' ? <LuTriangleAlert /> : <LuFileText />}
         </div>
 
         <div className='confirm-dialog-copy'>
           <span className='confirm-dialog-eyebrow'>{eyebrow}</span>
-          <h2 id='confirm-dialog-title'>{title}</h2>
-          <p>{message}</p>
+          <h2 id={titleId}>{title}</h2>
+          <p id={messageId}>{message}</p>
         </div>
 
         {(fileName || count !== undefined) && (
@@ -60,7 +69,7 @@ export default function ConfirmDialog({
         {note && <div className='confirm-dialog-note'>{note}</div>}
 
         <div className='confirm-dialog-actions'>
-          <button type='button' className='confirm-dialog-cancel' onClick={onCancel} disabled={loading}>
+          <button ref={cancelRef} type='button' className='confirm-dialog-cancel' onClick={onCancel} disabled={loading}>
             Cancelar
           </button>
           <button type='button' className='confirm-dialog-submit' onClick={onConfirm} disabled={loading}>

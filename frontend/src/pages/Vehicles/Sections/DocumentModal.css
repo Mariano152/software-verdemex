@@ -280,6 +280,15 @@
   display: block;
   cursor: pointer;
   padding: 22px;
+  border-radius: inherit;
+}
+
+/* El input de archivo está oculto visualmente (.sr-only) pero sigue siendo enfocable con Tab:
+   el foco se muestra sobre toda la zona de carga. */
+.document-upload-label:has(input[type='file']:focus-visible) {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 .document-upload-copy {
@@ -348,14 +357,32 @@
 }
 
 @media (max-width: 720px) {
+  /* Pantalla chica: hoja a todo lo ancho, alto máximo de la ventana, scroll interno,
+     encabezado y acciones fijos dentro del modal. */
   .document-modal-overlay {
-    padding: 12px;
+    padding: 0;
+    align-items: flex-end;
+    overflow: hidden;
   }
 
   .document-modal-shell {
     width: 100%;
-    border-radius: 20px;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px 20px 0 0;
     padding: 18px;
+  }
+
+  .document-modal-actions {
+    padding-bottom: 18px;
+    z-index: 2;
+  }
+
+  .document-modal-actions button,
+  .document-close-btn {
+    min-height: 44px;
   }
 
   .document-modal-header {

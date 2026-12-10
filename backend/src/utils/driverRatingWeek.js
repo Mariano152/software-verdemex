@@ -33,11 +33,11 @@ export const getDriverRatingWeekRange = (year, weekNumber) => {
   const parsedWeek = Number.parseInt(weekNumber, 10);
 
   if (!Number.isInteger(parsedYear)) {
-    throw new Error('Selecciona un anio valido para el rating.');
+    throw new Error('Selecciona un año válido para el rating.');
   }
 
   if (!Number.isInteger(parsedWeek) || parsedWeek < 1 || parsedWeek > WEEK_COUNT) {
-    throw new Error('Selecciona una semana valida entre la 1 y la 52.');
+    throw new Error('Selecciona una semana válida entre la 1 y la 52.');
   }
 
   const firstMonday = getFirstMondayOfYear(parsedYear);

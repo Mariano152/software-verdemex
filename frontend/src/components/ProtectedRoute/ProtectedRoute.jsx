@@ -1,13 +1,17 @@
-import { Navigate } from 'react-router-dom';
+import { Suspense } from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Layout from '../Layout/Layout';
-import { Placeholder } from '../Placeholder/Placeholder';
+import { PageLoader } from '../PageLoader/PageLoader';
+import { RouteErrorBoundary } from '../PageLoader/RouteErrorBoundary';
 
-export function ProtectedRoute({ element, allowedRoles = null, requiredPermission = null, permissionRoles = null }) {
-  const { isAuthenticated, loadingAuth, user } = useAuth();
+// allowIf(user): excepción opcional al permiso (p. ej. un admin vinculado a Odoo entra a Forecast a capturar lo suyo).
+export function ProtectedRoute({ element, allowedRoles = null, requiredPermission = null, permissionRoles = null, allowIf = null }) {
+  const { isAuthenticated, loadingAuth, authStatusMessage, user } = useAuth();
+  const location = useLocation();
 
   if (loadingAuth) {
-    return <Placeholder />;
+    return <PageLoader fullScreen message={authStatusMessage} />;
   }
 
   if (!isAuthenticated) {
@@ -20,9 +24,16 @@ export function ProtectedRoute({ element, allowedRoles = null, requiredPermissio
 
   const requiredPermissions = Array.isArray(requiredPermission) ? requiredPermission : [requiredPermission].filter(Boolean);
   const permissionApplies = !Array.isArray(permissionRoles) || permissionRoles.includes(user?.role);
-  if (permissionApplies && requiredPermissions.length && user?.permissions !== 'all' && !requiredPermissions.some((permission) => user?.permissions?.includes(permission))) {
+  if (permissionApplies && !allowIf?.(user) && requiredPermissions.length && user?.permissions !== 'all' && !requiredPermissions.some((permission) => user?.permissions?.includes(permission))) {
     return <Navigate to="/unauthorized" replace />;
   }
 
-  return <Layout>{element}</Layout>;
+  // El menú lateral se mantiene visible mientras se descarga el código de la página.
+  return (
+    <Layout>
+      <RouteErrorBoundary resetKey={location.pathname}>
+        <Suspense fallback={<PageLoader />}>{element}</Suspense>
+      </RouteErrorBoundary>
+    </Layout>
+  );
 }

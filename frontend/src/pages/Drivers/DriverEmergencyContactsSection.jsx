@@ -88,7 +88,7 @@ export default function DriverEmergencyContactsSection({
 
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: contactId ? 'Contacto actualizado correctamente' : 'Contacto creado correctamente'
       });
       setTimeout(() => setNotification(null), 2500);
@@ -114,7 +114,7 @@ export default function DriverEmergencyContactsSection({
       setSelectedContact(null);
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Contacto eliminado correctamente'
       });
       setTimeout(() => setNotification(null), 2500);
@@ -147,7 +147,7 @@ export default function DriverEmergencyContactsSection({
         <div className="maintenance-history-header">
           <div>
             <h3>Historial de contactos</h3>
-            <p>Todos los contactos requieren nombre, parentesco y numero.</p>
+            <p>Todos los contactos requieren nombre, parentesco y número.</p>
           </div>
           <button type="button" className="maintenance-add-btn" onClick={openNewModal}>
             Agregar contacto
@@ -162,7 +162,7 @@ export default function DriverEmergencyContactsSection({
               type="search"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Nombre, parentesco o numero"
+              placeholder="Nombre, parentesco o número"
             />
           </div>
 
@@ -180,7 +180,7 @@ export default function DriverEmergencyContactsSection({
         <div className="maintenance-records-list">
           {records.length === 0 ? (
             <div className="maintenance-empty-state">
-              <p>Aun no hay contactos de emergencia registrados para este conductor.</p>
+              <p>Aún no hay contactos de emergencia registrados para este conductor.</p>
               <button type="button" className="maintenance-add-btn maintenance-add-btn-inline" onClick={openNewModal}>
                 Agregar primer contacto
               </button>
@@ -210,7 +210,7 @@ export default function DriverEmergencyContactsSection({
                     <strong>{contact.parentesco}</strong>
                   </div>
                   <div>
-                    <span className="record-label">Numero</span>
+                    <span className="record-label">Número</span>
                     <strong>{contact.numero_telefono}</strong>
                   </div>
                 </div>

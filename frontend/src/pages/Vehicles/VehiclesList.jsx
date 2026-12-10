@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { LuImageOff, LuPlus, LuSearchX, LuTruck } from 'react-icons/lu';
 import { getVehicleIdentifier, getVehicleSecondaryLabel } from '../../utils/vehicleLabels';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import './VehiclesList.css';
 
 const FILTER_OPTIONS = ['todos', 'activo', 'mantenimiento', 'inactivo'];
@@ -61,7 +63,7 @@ export default function VehiclesList() {
         });
 
         if (!response.ok) {
-          throw new Error('Error al obtener vehiculos');
+          throw new Error('Error al obtener vehículos');
         }
 
         const data = await response.json();
@@ -104,43 +106,48 @@ export default function VehiclesList() {
 
   return (
     <div className="vehicles-list">
-      <div className="page-header">
-        <div>
-          <h1>Gestion de Vehiculos</h1>
-          <p className="subtitle">Administra tu flotilla de transporte</p>
-        </div>
-        <Link to="/vehicles/create" className="btn btn-primary btn-lg">
-          Anadir Vehiculo
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Flotilla"
+        title="Gestión de Vehículos"
+        caption="Administra tu flotilla de transporte"
+        actions={(
+          <Link to="/vehicles/create" className="btn btn-primary">
+            <LuPlus aria-hidden="true" /> Añadir Vehículo
+          </Link>
+        )}
+      />
 
       <div className="card mb-3">
         <div className="card-body">
           <div className="vehicles-toolbar">
             <div className="filter-group">
-              <label>Filtrar por estado:</label>
-              <div className="filter-buttons">
+              <span className="filter-group-label" id="vehicles-filter-status-label">Filtrar por estado:</span>
+              <div className="filter-buttons" role="group" aria-labelledby="vehicles-filter-status-label">
                 {FILTER_OPTIONS.map((status) => (
                   <button
                     type="button"
                     key={status}
-                    className={`filter-btn ${filter === status ? 'active' : ''}`}
+                    className={`vehicles-filter-btn ${filter === status ? 'active' : ''}`}
+                    aria-pressed={filter === status}
                     onClick={() => setFilter(status)}
                   >
                     {status === 'todos' ? 'Todos' : formatStatus(status)}
+                    <span className="vehicles-filter-count vx-num">
+                      {status === 'todos' ? vehicles.length : vehicles.filter((vehicle) => normalizeStatus(vehicle.estado) === status).length}
+                    </span>
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="vehicles-search">
-              <label htmlFor="vehicles-search">Buscar vehiculo</label>
+              <label htmlFor="vehicles-search">Buscar vehículo</label>
               <input
                 id="vehicles-search"
                 type="search"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
-                placeholder="Numero economico, placa, tipo o propietario"
+                placeholder="Número económico, placa, tipo o propietario"
               />
             </div>
           </div>
@@ -150,95 +157,117 @@ export default function VehiclesList() {
       <div className="card">
         <div className="card-body">
           {loading ? (
-            <div className="loading-state">
-              <p>Cargando vehiculos...</p>
-            </div>
+            <PageSkeleton tiles={0} panels={0} rows={6} label="Cargando vehículos…" />
           ) : error ? (
-            <div className="error-state">
-              <p>Error: {error}</p>
-              <button onClick={() => window.location.reload()} className="btn btn-secondary">
-                Reintentar
-              </button>
-            </div>
+            <PageState
+              variant="error"
+              title="No pudimos cargar los vehículos"
+              text={error}
+              action={(
+                <button type="button" onClick={() => window.location.reload()} className="btn btn-primary">
+                  Reintentar
+                </button>
+              )}
+            />
           ) : filteredVehicles.length > 0 ? (
-            <table className="vehicles-table">
-              <thead>
-                <tr>
-                  <th>Numero Economico</th>
-                  <th>Tipo</th>
-                  <th>Placa</th>
-                  <th>Propietario</th>
-                  <th>Marca/Modelo</th>
-                  <th>Color</th>
-                  <th>Capacidad</th>
-                  <th>Estado</th>
-                  <th>Foto</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredVehicles.map((vehicle) => (
-                  <tr
-                    key={vehicle.id}
-                    className="clickable-row"
-                    onClick={() => navigate(`/vehicles/${vehicle.id}/edit`)}
-                  >
-                    <td>
-                      <strong className="plate">{getVehicleIdentifier(vehicle)}</strong>
-                    </td>
-                    <td>{vehicle.tipo_carro || '-'}</td>
-                    <td>{vehicle.placa || '-'}</td>
-                    <td>{vehicle.propietario_nombre || '-'}</td>
-                    <td>{vehicle.marca}/{vehicle.modelo}</td>
-                    <td>
-                      <span className="color-name">{vehicle.color || '-'}</span>
-                    </td>
-                    <td>{vehicle.capacidad_kg ? vehicle.capacidad_kg.toLocaleString() : '-'} kg</td>
-                    <td>
-                      <span className={`badge vehicle-status-badge ${getStatusBadgeClass(vehicle.estado)}`}>
-                        <span>{formatStatus(vehicle.estado)}</span>
-                      </span>
-                    </td>
-                    <td>
-                      {vehicle.imagen_url ? (
-                        <img
-                          src={vehicle.imagen_url}
-                          alt={getVehicleSecondaryLabel(vehicle)}
-                          className="vehicle-thumbnail"
-                        />
-                      ) : (
-                        <div className="vehicle-thumbnail vehicle-thumbnail-placeholder">
-                          IMG
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-outline"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          navigate(`/vehicles/${vehicle.id}/edit`);
-                        }}
-                      >
-                        Editar
-                      </button>
-                    </td>
+            <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabla de vehículos">
+              <table className="vehicles-table">
+                <thead>
+                  <tr>
+                    <th>Número Económico</th>
+                    <th>Tipo</th>
+                    <th>Placa</th>
+                    <th>Propietario</th>
+                    <th>Marca/Modelo</th>
+                    <th>Color</th>
+                    <th>Capacidad</th>
+                    <th>Estado</th>
+                    <th>Foto</th>
+                    <th>Acciones</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="empty-state">
-              <p>
-                {filter === 'todos' && !searchTerm.trim()
-                  ? 'No hay vehiculos registrados'
-                  : 'No se encontraron vehiculos con los filtros actuales'}
-              </p>
-              <Link to="/vehicles/create" className="btn btn-primary">
-                Crear el primero
-              </Link>
+                </thead>
+                <tbody>
+                  {filteredVehicles.map((vehicle) => (
+                    <tr
+                      key={vehicle.id}
+                      className="clickable-row"
+                      onClick={() => navigate(`/vehicles/${vehicle.id}/edit`)}
+                    >
+                      <td>
+                        <strong className="plate">{getVehicleIdentifier(vehicle)}</strong>
+                      </td>
+                      <td>{vehicle.tipo_carro || '-'}</td>
+                      <td>{vehicle.placa || '-'}</td>
+                      <td>{vehicle.propietario_nombre || '-'}</td>
+                      <td>{vehicle.marca}/{vehicle.modelo}</td>
+                      <td>
+                        <span className="color-name">{vehicle.color || '-'}</span>
+                      </td>
+                      <td className="vx-num">{vehicle.capacidad_kg ? `${Number(vehicle.capacidad_kg).toLocaleString('es-MX')} kg` : '-'}</td>
+                      <td>
+                        <span className={`badge vehicle-status-badge ${getStatusBadgeClass(vehicle.estado)}`}>
+                          <span>{formatStatus(vehicle.estado)}</span>
+                        </span>
+                      </td>
+                      <td>
+                        {vehicle.imagen_url ? (
+                          <img
+                            src={vehicle.imagen_url}
+                            alt={getVehicleSecondaryLabel(vehicle)}
+                            className="vehicle-thumbnail"
+                          />
+                        ) : (
+                          <span className="vehicle-thumbnail vehicle-thumbnail-placeholder" role="img" aria-label="Sin foto">
+                            <LuImageOff aria-hidden="true" />
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          aria-label={`Editar vehículo ${getVehicleIdentifier(vehicle)}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            navigate(`/vehicles/${vehicle.id}/edit`);
+                          }}
+                        >
+                          Editar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          ) : (
+            filter === 'todos' && !searchTerm.trim() ? (
+              <PageState
+                icon={LuTruck}
+                title="No hay vehículos registrados"
+                text="Registra la primera unidad de la flotilla para empezar a dar seguimiento a sus documentos, cargas y mantenimientos."
+                action={(
+                  <Link to="/vehicles/create" className="btn btn-primary">
+                    Crear el primero
+                  </Link>
+                )}
+              />
+            ) : (
+              <PageState
+                icon={LuSearchX}
+                title="Sin resultados"
+                text="No se encontraron vehículos con los filtros actuales."
+                action={(
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => { setFilter('todos'); setSearchTerm(''); }}
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
+              />
+            )
           )}
         </div>
       </div>

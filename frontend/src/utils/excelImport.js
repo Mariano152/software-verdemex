@@ -1,4 +1,17 @@
-import * as XLSX from 'xlsx';
+// xlsx es pesado: se descarga solo cuando el usuario importa o exporta un Excel.
+let xlsxModule = null;
+
+export const XLSX_LOAD_ERROR_MESSAGE = 'No se pudo cargar el módulo de Excel. Revisa tu conexión o recarga la página.';
+
+export const loadXlsx = async () => {
+  if (xlsxModule) return xlsxModule;
+  try {
+    xlsxModule = await import('xlsx');
+  } catch {
+    throw new Error(XLSX_LOAD_ERROR_MESSAGE);
+  }
+  return xlsxModule;
+};
 
 const normalizeText = (value) => String(value ?? '').trim();
 
@@ -41,7 +54,8 @@ const readRows = (workbook, expectedSheet, requiredHeaders = []) => {
   const sheetName = workbook.SheetNames.find((name) => normalizeHeader(name) === normalizeHeader(expectedSheet));
   if (!sheetName) throw new Error(`El archivo no contiene la hoja ${expectedSheet}.`);
 
-  const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], {
+  if (!xlsxModule) throw new Error(XLSX_LOAD_ERROR_MESSAGE);
+  const matrix = xlsxModule.utils.sheet_to_json(workbook.Sheets[sheetName], {
     header: 1,
     defval: '',
     raw: false
@@ -64,7 +78,7 @@ const readRows = (workbook, expectedSheet, requiredHeaders = []) => {
 export const readExcelFile = async (file) => {
   const extension = file?.name?.split('.').pop()?.toLowerCase();
   if (!['xlsx', 'xls'].includes(extension)) throw new Error('Selecciona un archivo Excel .xlsx o .xls.');
-  const buffer = await file.arrayBuffer();
+  const [XLSX, buffer] = await Promise.all([loadXlsx(), file.arrayBuffer()]);
   return XLSX.read(buffer, { type: 'array' });
 };
 

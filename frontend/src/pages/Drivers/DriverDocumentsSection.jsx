@@ -8,6 +8,7 @@ import {
   getMillisecondsUntilNextTimeZoneDay
 } from '../Vehicles/Sections/documentExpiryUtils';
 import './DriverDocumentsSection.css';
+import { fetchAuthorizedFile } from '../../lib/downloadToken';
 
 const normalizeText = (value) => String(value || '').trim().toLowerCase();
 
@@ -87,6 +88,8 @@ export default function DriverDocumentsSection({
         .map((doc) => normalizeText(getDocumentTimingInput(doc.vigencia, doc.estatus, DOCUMENT_STATUS_TIMEZONE).label))
         .filter(Boolean)
     ))
+  // statusDayKey fuerza el recálculo al cambiar el día (las etiquetas dependen de la fecha actual).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [editedDocuments, statusDayKey]);
 
   const filteredDocuments = useMemo(() => {
@@ -111,6 +114,8 @@ export default function DriverDocumentsSection({
       const matchesSearch = normalizedQuery ? searchableText.includes(normalizedQuery) : true;
       return matchesTipo && matchesEstatus && matchesSearch;
     });
+  // statusDayKey fuerza el recálculo al cambiar el día (las etiquetas dependen de la fecha actual).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editedDocuments, searchTerm, selectedTipo, selectedEstatus, statusDayKey]);
 
   const handleSaveDocument = async (formData, files, documentId) => {
@@ -127,7 +132,7 @@ export default function DriverDocumentsSection({
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: documentId ? 'Documento actualizado correctamente' : 'Documento creado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
@@ -138,16 +143,15 @@ export default function DriverDocumentsSection({
     setEditedDocuments((prev) => prev.filter((doc) => doc.id !== documentId));
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Documento eliminado correctamente'
     });
     setTimeout(() => setNotification(null), 2500);
   };
 
   const handleDownloadDocument = async (fileInfo) => {
-    const token = localStorage.getItem('authToken');
-    const separator = fileInfo.download_url.includes('?') ? '&' : '?';
-    const response = await fetch(`${fileInfo.download_url}${separator}downloadToken=${encodeURIComponent(token || '')}`);
+    // La sesión va en el encabezado Authorization, nunca en la URL.
+    const response = await fetchAuthorizedFile(fileInfo.download_url);
 
     if (!response.ok) {
       throw new Error('No se pudo descargar el archivo');
@@ -169,7 +173,7 @@ export default function DriverDocumentsSection({
       <div className="section-header">
         <div className="header-content">
           <div>
-            <h2>Documentacion del conductor</h2>
+            <h2>Documentación del conductor</h2>
             <p>Licencias, identificaciones y documentos del expediente.</p>
           </div>
         </div>

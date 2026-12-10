@@ -52,7 +52,8 @@
   flex-wrap: wrap;
 }
 
-.filter-group label {
+.filter-group label,
+.filter-group .filter-group-label {
   margin-bottom: 0;
   font-weight: 600;
   white-space: nowrap;
@@ -80,28 +81,56 @@
   flex-wrap: wrap;
 }
 
-.filter-btn {
-  padding: 0.6rem 1rem;
-  border: 1px solid rgba(67, 176, 42, 0.14);
+/* Botones de filtro con nombre propio y bajo .vehicles-list: antes compartían .filter-btn
+   con DriverRatings/DriverAssignments y los estilos se mezclaban entre páginas. */
+.vehicles-list .vehicles-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--color-gray);
   border-radius: 999px;
-  background-color: #fbfdf9;
+  background-color: var(--color-surface-muted);
   color: var(--color-text);
   cursor: pointer;
   font-weight: 700;
-  transition: all 0.3s ease;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.filter-btn:hover {
-  border-color: rgba(67, 176, 42, 0.28);
+.vehicles-list .vehicles-filter-btn:hover {
+  border-color: var(--color-primary-strong);
   color: var(--color-primary-dark);
-  background: rgba(67, 176, 42, 0.07);
+  background: var(--color-gray-light);
 }
 
-.filter-btn.active {
-  background: linear-gradient(135deg, var(--color-primary) 0%, #379723 100%);
+.vehicles-list .vehicles-filter-btn.active {
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
   color: var(--color-white);
-  border-color: var(--color-primary);
+  border-color: var(--color-primary-strong);
   box-shadow: var(--shadow-sm);
+}
+
+.vehicles-list .vehicles-filter-count {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-light);
+  font-size: var(--text-xs);
+  line-height: 1.5rem;
+  text-align: center;
+}
+
+.vehicles-list .vehicles-filter-btn.active .vehicles-filter-count {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--color-white);
+}
+
+@media (pointer: coarse) {
+  .vehicles-list .vehicles-filter-btn {
+    min-height: 44px;
+  }
 }
 
 /* ============================================
@@ -116,6 +145,18 @@
   width: 100%;
   table-layout: fixed;
   font-size: 0.88rem;
+}
+
+/* Móvil/tableta: 10 columnas necesitan ancho; la tabla se desplaza dentro de .table-scroll.
+   En escritorio (>=1024px) se ajusta al ancho disponible como antes. */
+.vehicles-list .vehicles-table {
+  min-width: 900px;
+}
+
+@media (min-width: 1024px) {
+  .vehicles-list .vehicles-table {
+    min-width: 0;
+  }
 }
 
 .vehicles-table th,
@@ -240,7 +281,7 @@
    ============================================ */
 
 .plate {
-  background: linear-gradient(135deg, var(--color-primary) 0%, #2d8f1f 100%);
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
   color: white;
   padding: 0.45rem 0.85rem;
   border-radius: 10px;
@@ -382,5 +423,77 @@ tbody tr.clickable-row:hover {
     width: 28px;
     height: 28px;
     font-size: 1rem;
+  }
+}
+
+/* ============================================
+   P6: pulido de la lista
+   ============================================ */
+
+.vehicles-list .vehicles-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-primary-dark);
+}
+
+.vehicles-list .vehicle-status-badge {
+  gap: var(--space-1);
+}
+
+.vehicles-list .vehicle-status-badge::before {
+  content: '';
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.vehicles-list .vehicle-thumbnail-placeholder {
+  background: var(--color-gray-light);
+  color: var(--color-text-light);
+  font-size: 1.25rem;
+}
+
+.vehicles-list .vehicles-search input {
+  background: var(--color-surface);
+}
+
+/* Móvil: los filtros se desplazan en una sola fila; desde tableta vuelven a acomodarse en varias. */
+.vehicles-list .filter-buttons {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: var(--space-1);
+  scrollbar-width: thin;
+}
+
+.vehicles-list .vehicles-filter-btn {
+  flex: 0 0 auto;
+}
+
+.vehicles-list .vehicles-toolbar > .filter-group {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.vehicles-list .filter-group > .filter-buttons {
+  width: 100%;
+}
+
+@media (min-width: 769px) {
+  .vehicles-list .vehicles-toolbar > .filter-group {
+    flex: 0 1 auto;
+  }
+
+  .vehicles-list .filter-group > .filter-buttons {
+    width: auto;
+  }
+
+  .vehicles-list .filter-buttons {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding-bottom: 0;
   }
 }

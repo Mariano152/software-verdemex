@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
 import NotificationModal from '../../components/Notifications/NotificationModal';
 import ConfirmDialog from '../../components/ConfirmDialog/ConfirmDialog';
+import { LuDownload, LuFileSpreadsheet, LuFuel, LuPlus, LuSearchX } from 'react-icons/lu';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
+import FilterPanel from '../../components/FilterPanel/FilterPanel';
 import { getFuelTypeLabel } from '../../constants/fuelTypes';
 import { getGasolinePerformanceStatus } from '../../utils/gasolinePerformance';
 import { getVehicleSelectorLabel } from '../../utils/vehicleLabels';
-import { formatImportErrors, normalizeLookup, parseDieselImport, readExcelFile } from '../../utils/excelImport';
+import { formatImportErrors, loadXlsx, normalizeLookup, parseDieselImport, readExcelFile } from '../../utils/excelImport';
 import '../../components/Notifications/NotificationModal.css';
 import GlobalGasolineRecordModal from './GlobalGasolineRecordModal';
 import './GasolineDashboard.css';
@@ -330,7 +332,7 @@ export default function GasolineDashboard() {
 
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: recordId ? 'Carga actualizada correctamente' : 'Carga registrada correctamente'
     });
     window.dispatchEvent(new CustomEvent(GASOLINE_RECORDS_UPDATED_EVENT));
@@ -462,7 +464,7 @@ export default function GasolineDashboard() {
     setSelectedRecord(null);
     setNotification({
       type: 'success',
-      title: 'Exito',
+      title: 'Éxito',
       message: 'Registro eliminado correctamente'
     });
     window.dispatchEvent(new CustomEvent(GASOLINE_RECORDS_UPDATED_EVENT));
@@ -510,7 +512,7 @@ export default function GasolineDashboard() {
     }
   };
 
-  const handleDownloadReport = () => {
+  const handleDownloadReport = async () => {
     if (filteredRecords.length === 0) {
       setNotification({
         type: 'error',
@@ -580,6 +582,14 @@ export default function GasolineDashboard() {
       ...rows.map((row) => headerOrder.map((header) => row[header]))
     ];
 
+    let XLSX;
+    try {
+      XLSX = await loadXlsx();
+    } catch (loadError) {
+      setNotification({ type: 'error', title: 'No se pudo generar el reporte', message: loadError.message });
+      return;
+    }
+
     const worksheet = XLSX.utils.aoa_to_sheet(sheetData);
     worksheet['!cols'] = headerOrder.map((header) => ({
       wch: Math.max(header.length + 2, 14)
@@ -603,71 +613,97 @@ export default function GasolineDashboard() {
 
   if (loading) {
     return (
-      <div className='gasoline-dashboard-state'>
-        <div className='spinner' />
-        <p>Cargando historial global de diesel...</p>
+      <div className='maintenance-section fuel-ops-page'>
+        <PageSkeleton tiles={4} panels={0} rows={4} label='Cargando historial global de diesel…' />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className='gasoline-dashboard-state gasoline-dashboard-error'>
-        <p>{error}</p>
-        <button type='button' className='maintenance-add-btn' onClick={() => window.location.reload()}>
-          Reintentar
-        </button>
+      <div className='maintenance-section fuel-ops-page'>
+        <PageState
+          variant='error'
+          boxed
+          title='No pudimos cargar el historial de diesel'
+          text={error}
+          action={(
+            <button type='button' className='btn btn-primary' onClick={() => window.location.reload()}>
+              Reintentar
+            </button>
+          )}
+        />
       </div>
     );
   }
 
+  const activeFilterCount = [
+    filters.search.trim(),
+    filters.vehicleId !== 'todos',
+    filters.conductorId !== 'todos',
+    filters.signatureStatus !== 'todos',
+    filters.dateFrom,
+    filters.dateTo
+  ].filter(Boolean).length;
+
+  const clearFilters = () => setFilters({
+    search: '',
+    vehicleId: 'todos',
+    conductorId: 'todos',
+    signatureStatus: 'todos',
+    dateFrom: '',
+    dateTo: ''
+  });
+
   return (
-    <div className='maintenance-section gasoline-dashboard'>
-      <div className='section-header'>
-        <div className='header-left'>
-          <div className='header-info'>
-            <h2>Diesel</h2>
-            <p className='header-caption'>
-              Historial global de cargas para todos los vehiculos con kilometraje, montos, litros y adjuntos.
-            </p>
-          </div>
-          <div className='dashboard-header-actions'>
+    <div className='maintenance-section gasoline-dashboard fuel-ops-page'>
+      <PageHeader
+        eyebrow='Combustible'
+        title='Diesel'
+        caption='Historial global de cargas para todos los vehículos con kilometraje, montos, litros y adjuntos.'
+        actions={(
+          <>
             <input ref={importInputRef} className='excel-import-input' type='file' accept='.xlsx,.xls' onChange={handleImportExcel} />
-            <button type='button' className='maintenance-add-btn secondary' onClick={() => importInputRef.current?.click()} disabled={importingExcel}>
-              {importingExcel ? 'Subiendo...' : 'Subir Excel'}
+            <button type='button' className='btn btn-outline' onClick={() => importInputRef.current?.click()} disabled={importingExcel}>
+              <LuFileSpreadsheet aria-hidden='true' />
+              {importingExcel ? 'Subiendo…' : 'Subir Excel'}
             </button>
-            <button type='button' className='maintenance-add-btn' onClick={handleDownloadReport}>Descargar reporte</button>
-          </div>
-        </div>
-      </div>
+            <button type='button' className='btn btn-primary' onClick={handleDownloadReport}>
+              <LuDownload aria-hidden='true' />
+              Descargar reporte
+            </button>
+          </>
+        )}
+      />
 
       <div className='maintenance-history-section'>
         <div className='maintenance-history-header'>
           <div>
-            <h3>Resumen</h3>
-            <p>Consulta montos, litros, kilometros recorridos y m3 enviados del rango filtrado.</p>
+            <h2>Resumen</h2>
+            <p>Consulta montos, litros, kilómetros recorridos y m3 enviados del rango filtrado.</p>
           </div>
         </div>
 
         <div className='gasoline-summary-grid'>
           <div className='gasoline-summary-card'>
             <span>Monto total</span>
-            <strong>{formatCurrency(totals.totalAmount)}</strong>
+            <strong className='vx-num'>{formatCurrency(totals.totalAmount)}</strong>
           </div>
           <div className='gasoline-summary-card'>
             <span>Litros totales</span>
-            <strong>{formatNumber(totals.totalLiters)} L</strong>
+            <strong className='vx-num'>{formatNumber(totals.totalLiters)} L</strong>
           </div>
           <div className='gasoline-summary-card'>
             <span>Km recorridos</span>
-            <strong>{formatNumber(totals.totalKm)}</strong>
+            <strong className='vx-num'>{formatNumber(totals.totalKm)}</strong>
           </div>
           <div className='gasoline-summary-card'>
             <span>M3 enviados</span>
-            <strong>{formatNumber(totals.totalM3)}</strong>
+            <strong className='vx-num'>{formatNumber(totals.totalM3)}</strong>
           </div>
         </div>
 
+        <FilterPanel activeCount={activeFilterCount}>
         <div className='gasoline-filter-row'>
           <div className='records-search-field'>
             <label htmlFor='gasoline-global-search'>Buscar</label>
@@ -676,12 +712,12 @@ export default function GasolineDashboard() {
               type='search'
               value={filters.search}
               onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
-              placeholder='Numero economico, factura, placa, proveedor, pipa u operador'
+              placeholder='Número económico, factura, placa, proveedor, pipa u operador'
             />
           </div>
 
           <label>
-            Vehiculo
+            Vehículo
             <select
               value={filters.vehicleId}
               onChange={(event) => setFilters((current) => ({ ...current, vehicleId: event.target.value }))}
@@ -739,13 +775,21 @@ export default function GasolineDashboard() {
             />
           </label>
         </div>
+        {activeFilterCount > 0 ? (
+          <div className='fuel-ops-filter-footer'>
+            <span className='vx-num'>{filteredRecords.length} de {records.length} cargas</span>
+            <button type='button' className='btn btn-outline btn-sm' onClick={clearFilters}>Limpiar filtros</button>
+          </div>
+        ) : null}
+        </FilterPanel>
       </div>
 
       <div className='maintenance-history-section gasoline-section-switcher'>
-        <div className='gasoline-section-toggle'>
+        <div className='gasoline-section-toggle' role='group' aria-label='Vista de diesel'>
           <button
             type='button'
             className={`gasoline-section-tab ${activeSection === 'records' ? 'active' : ''}`}
+            aria-pressed={activeSection === 'records'}
             onClick={() => setActiveSection('records')}
           >
             Registros
@@ -753,6 +797,7 @@ export default function GasolineDashboard() {
           <button
             type='button'
             className={`gasoline-section-tab ${activeSection === 'signatures' ? 'active' : ''}`}
+            aria-pressed={activeSection === 'signatures'}
             onClick={() => setActiveSection('signatures')}
           >
             Firmas de diesel
@@ -764,26 +809,37 @@ export default function GasolineDashboard() {
         <div className='maintenance-history-section'>
           <div className='maintenance-history-header'>
             <div>
-              <h3>Registros</h3>
-              <p>Se muestran del mas reciente al mas antiguo considerando fecha y hora.</p>
+              <h2>Registros</h2>
+              <p>Se muestran del más reciente al más antiguo considerando fecha y hora.</p>
             </div>
-            <button type='button' className='maintenance-add-btn' onClick={openNewRecordModal}>
+            <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+              <LuPlus aria-hidden='true' />
               Agregar carga
             </button>
           </div>
 
           <div className='maintenance-records-list'>
             {records.length === 0 ? (
-              <div className='maintenance-empty-state'>
-                <p>Aun no hay cargas globales registradas.</p>
-                <button type='button' className='maintenance-add-btn maintenance-add-btn-inline' onClick={openNewRecordModal}>
-                  Registrar primera carga
-                </button>
-              </div>
+              <PageState
+                boxed
+                icon={LuFuel}
+                title='Aún no hay cargas globales registradas'
+                text='Registra la primera carga de diesel para empezar a medir litros, montos y rendimiento.'
+                action={(
+                  <button type='button' className='btn btn-primary' onClick={openNewRecordModal}>
+                    <LuPlus aria-hidden='true' />
+                    Registrar primera carga
+                  </button>
+                )}
+              />
             ) : filteredRecords.length === 0 ? (
-              <div className='maintenance-empty-state'>
-                <p>No hay registros que coincidan con los filtros actuales.</p>
-              </div>
+              <PageState
+                boxed
+                icon={LuSearchX}
+                title='Sin coincidencias'
+                text='No hay registros que coincidan con los filtros actuales.'
+                action={<button type='button' className='btn btn-outline' onClick={clearFilters}>Limpiar filtros</button>}
+              />
             ) : (
               filteredRecords.map((record) => {
                 const files = extractFiles(record);
@@ -809,9 +865,9 @@ export default function GasolineDashboard() {
                   <div key={record.id} className={`maintenance-record-card gasoline-global-card gasoline-performance-card ${performanceStatus.className}`}>
                     <div className='maintenance-record-top'>
                       <div>
-                        <h4>{record.titulo || 'Sin nombre de carga'}</h4>
+                        <h3>{record.titulo || 'Sin nombre de carga'}</h3>
                         <p className='maintenance-record-type'>
-                          {record.placa_snapshot || record.vehiculo_placa || '-'} · {record.descripcion_snapshot || record.vehiculo_descripcion || 'Sin descripcion'}
+                          {record.placa_snapshot || record.vehiculo_placa || '-'} · {record.descripcion_snapshot || record.vehiculo_descripcion || 'Sin descripción'}
                         </p>
                         <p className='maintenance-record-type'>{record.origen_carga === 'pipa' ? `Carga desde pipa${record.pipa_nombre_snapshot ? `: ${record.pipa_nombre_snapshot}` : ''}` : 'Carga desde gasolinera'}</p>
                         <p className='maintenance-record-type'>{getFuelTypeLabel(record.tipo_combustible)}</p>
@@ -826,13 +882,13 @@ export default function GasolineDashboard() {
                       <div className='maintenance-record-actions'>
                         <button type='button' className='ghost-btn' onClick={() => openViewRecordModal(record)}>Ver</button>
                         <button type='button' className='ghost-btn' onClick={() => openEditRecordModal(record)}>Editar</button>
-                      <button type='button' className='danger-btn' onClick={() => setPendingDeleteRecordId(record.id)}>Eliminar</button>
+                        <button type='button' className='danger-btn' onClick={() => setPendingDeleteRecordId(record.id)}>Eliminar</button>
                       </div>
                     </div>
 
                     <div className='gasoline-global-grid'>
                       <div><span className='record-label'>Factura</span><strong>{record.factura || '-'}</strong></div>
-                      <div><span className='record-label'>Numero economico</span><strong>{record.numero_economico_snapshot || record.vehiculo_numero_economico || '-'}</strong></div>
+                      <div><span className='record-label'>Número económico</span><strong>{record.numero_economico_snapshot || record.vehiculo_numero_economico || '-'}</strong></div>
                       <div><span className='record-label'>Fecha</span><strong>{formatDate(record.fecha_carga)}</strong></div>
                       <div><span className='record-label'>Hora</span><strong>{record.hora_carga?.slice(0, 5) || '-'}</strong></div>
                       <div><span className='record-label'>Proveedor</span><strong>{record.proveedor || '-'}</strong></div>
@@ -853,7 +909,7 @@ export default function GasolineDashboard() {
                       <div><span className='record-label'>Rendimiento</span><strong>{formatNumber(performance)} km/L</strong></div>
                       <div><span className='record-label'>Precio por km</span><strong>{formatCurrency(pricePerKm)}</strong></div>
                       <div><span className='record-label'>Precio por m3</span><strong>{formatCurrency(pricePerM3)}</strong></div>
-                      <div><span className='record-label'>Primera carga</span><strong>{record.primera_carga ? 'Si' : 'No'}</strong></div>
+                      <div><span className='record-label'>Primera carga</span><strong>{record.primera_carga ? 'Sí' : 'No'}</strong></div>
                     </div>
 
                     <div className='maintenance-files-inline'>
@@ -905,16 +961,20 @@ export default function GasolineDashboard() {
         <div className='maintenance-history-section'>
           <div className='maintenance-history-header'>
             <div>
-              <h3>Firmas de diesel</h3>
-              <p>Vista concentrada de cargas asignadas a conductor y su evidencia fotografica.</p>
+              <h2>Firmas de diesel</h2>
+              <p>Vista concentrada de cargas asignadas a conductor y su evidencia fotográfica.</p>
             </div>
           </div>
 
           <div className='maintenance-records-list'>
             {signatureFocusedRecords.length === 0 ? (
-              <div className='maintenance-empty-state'>
-                <p>No hay firmas de diesel con los filtros actuales.</p>
-              </div>
+              <PageState
+                boxed
+                icon={LuSearchX}
+                title='Sin firmas para mostrar'
+                text='No hay firmas de diesel con los filtros actuales.'
+                action={activeFilterCount > 0 ? <button type='button' className='btn btn-outline' onClick={clearFilters}>Limpiar filtros</button> : null}
+              />
             ) : (
               signatureFocusedRecords.map((record) => {
                 const signatureFiles = extractSignatureFiles(record);
@@ -924,7 +984,7 @@ export default function GasolineDashboard() {
                   <div key={`signature-${record.id}`} className='maintenance-record-card gasoline-global-card'>
                     <div className='maintenance-record-top'>
                       <div>
-                        <h4>{record.conductor_nombre_snapshot || record.conductor_nombre_actual || 'Sin asignar'}</h4>
+                        <h3>{record.conductor_nombre_snapshot || record.conductor_nombre_actual || 'Sin asignar'}</h3>
                         <p className='maintenance-record-type'>
                           {record.placa_snapshot || record.vehiculo_placa || '-'} · {record.factura || record.titulo || 'Carga'}
                         </p>
@@ -942,7 +1002,7 @@ export default function GasolineDashboard() {
                       <div><span className='record-label'>Conductor</span><strong>{record.conductor_nombre_snapshot || record.conductor_nombre_actual || '-'}</strong></div>
                       <div><span className='record-label'>Firma</span><strong>{SIGNATURE_STATUS_LABELS[record.firma_estatus] || '-'}</strong></div>
                       <div><span className='record-label'>Fecha firma</span><strong>{record.firma_fecha ? formatDate(record.firma_fecha) : '-'}</strong></div>
-                      <div><span className='record-label'>Vehiculo</span><strong>{record.numero_economico_snapshot || record.vehiculo_numero_economico || '-'}</strong></div>
+                      <div><span className='record-label'>Vehículo</span><strong>{record.numero_economico_snapshot || record.vehiculo_numero_economico || '-'}</strong></div>
                     </div>
 
                     <div className='maintenance-files-inline'>

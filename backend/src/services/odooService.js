@@ -1,3 +1,5 @@
+import { MAX_INVOICE_MONTHS, inAnyRange, monthsCovering } from '../utils/forecastRules.js';
+
 const DEFAULT_URL = 'https://verdemex.somoslink.com.mx/odoo';
 const PAGE_SIZE = 1000;
 const MAX_RECORDS = 50000;
@@ -19,14 +21,31 @@ const config = () => {
   };
 };
 
+const RPC_TIMEOUT_MS = 30 * 1000;
+export const ODOO_UNAVAILABLE_MESSAGE = 'No pudimos comunicarnos con Odoo. Intenta de nuevo en unos minutos.';
+/** Error de Odoo marcado para responder 503 con un mensaje amigable (el detalle solo va al log). */
+const unavailable = (detail) => {
+  const error = new Error(detail);
+  error.code = 'ODOO_UNAVAILABLE';
+  error.status = 503;
+  error.publicMessage = ODOO_UNAVAILABLE_MESSAGE;
+  return error;
+};
+
 const rpc = async (service, method, args) => {
   const { rpcUrl } = config();
-  const response = await fetch(`${rpcUrl}/jsonrpc`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { service, method, args }, id: Date.now() })
-  });
-  if (!response.ok) throw new Error(`Odoo respondió HTTP ${response.status}`);
+  let response;
+  try {
+    response = await fetch(`${rpcUrl}/jsonrpc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'call', params: { service, method, args }, id: Date.now() }),
+      signal: AbortSignal.timeout(RPC_TIMEOUT_MS)
+    });
+  } catch (error) {
+    throw unavailable(error?.name === 'TimeoutError' ? `Odoo no respondió en ${RPC_TIMEOUT_MS / 1000} s` : `Odoo no disponible: ${error?.message}`);
+  }
+  if (!response.ok) throw unavailable(`Odoo respondió HTTP ${response.status}`);
   const payload = await response.json();
   if (payload.error) throw new Error(payload.error?.data?.message || payload.error.message || 'Error de Odoo');
   return payload.result;
@@ -36,6 +55,30 @@ let authCache = null;
 const invoiceCache = new Map();
 const invoiceRequests = new Map();
 const INVOICE_CACHE_MS = 5 * 60 * 1000;
+const INVOICE_CACHE_SIZE = 32; // LRU: p. ej. un mes por llave (Forecast) + rangos de Ventas
+const LINKS_CACHE_MS = 30 * 60 * 1000;
+const STALE_RETRY_MS = 5 * 60 * 1000; // tras una caída, no reintentar la consulta pesada en cada petición
+const FAILURE_TTL_MS = 45 * 1000; // sin copia previa: recuerda la caída y responde 503 al instante en vez de esperar 30 s otra vez
+let linksFailure = null;
+const invoiceFailures = new Map();
+/** Error de una caída reciente: siempre se devuelve como 503 amigable. */
+const recentFailure = (entry) => (entry && entry.until > Date.now() ? unavailable(`Odoo falló hace poco: ${entry.message}`) : null);
+const rememberFailure = (error) => ({ until: Date.now() + FAILURE_TTL_MS, message: error?.message || 'error' });
+let linksCache = null;
+let linksRequest = null;
+let sellersCache = null;
+const cacheGet = (key) => {
+  const entry = invoiceCache.get(key);
+  if (!entry) return null;
+  invoiceCache.delete(key); // LRU: se mueve al final
+  invoiceCache.set(key, entry);
+  return entry;
+};
+const cacheSet = (key, value) => {
+  invoiceCache.delete(key);
+  while (invoiceCache.size >= INVOICE_CACHE_SIZE) invoiceCache.delete(invoiceCache.keys().next().value);
+  invoiceCache.set(key, { value, expiresAt: Date.now() + INVOICE_CACHE_MS });
+};
 const authenticate = async () => {
   const settings = config();
   if (!settings.database || !settings.username || !settings.apiKey) {
@@ -76,6 +119,8 @@ const searchReadAll = async (model, domain, fields, order = 'id desc') => {
 const relation = (value) => Array.isArray(value) ? { id: value[0], name: value[1] } : null;
 const number = (value) => Number(value) || 0;
 
+const catalogCustomers = (links) => links.customers.map((row) => ({ id: row.id, name: row.name, salespersonId: row.salespersonId }));
+
 export const odooService = {
   getPublicConfig() {
     const settings = config();
@@ -85,45 +130,133 @@ export const odooService = {
     };
   },
 
+  /**
+   * Catálogo para vincular cuentas: vendedores de Odoo = usuarios activos con clientes asignados O con facturas
+   * (así un vendedor nuevo sin facturas también se puede vincular). Reutiliza la caché de vínculos (30 min)
+   * y guarda la lista de vendedores con la misma vigencia.
+   */
   async getForecastCatalog() {
-    const [rawCustomers, rawSellers, rawInvoiceSellers] = await Promise.all([
-      searchReadAll('res.partner', [['customer_rank', '>', 0], ['active', '=', true]], ['name', 'customer_rank', 'user_id'], 'name asc, id asc'),
-      searchReadAll('res.users', [['active', '=', true]], ['name', 'login'], 'name asc, id asc'),
-      execute('account.move', 'read_group', [[
-        ['move_type', '=', 'out_invoice'],
-        ['state', '=', 'posted'],
-        ['invoice_user_id', '!=', false]
-      ], ['invoice_user_id'], ['invoice_user_id']], { lazy: false })
-    ]);
-    const sellerIdsWithSales = new Set(rawInvoiceSellers.map((invoice) => relation(invoice.invoice_user_id)?.id).filter(Boolean));
-    const salesSellers = rawSellers.filter((seller) => sellerIdsWithSales.has(seller.id));
-    let sellerGroups = new Map();
-    try {
-      const usersWithGroups = await searchReadAll('res.users', [['id', 'in', salesSellers.map((row) => row.id)]], ['groups_id'], 'id asc');
-      sellerGroups = new Map(usersWithGroups.map((row) => [row.id, row.groups_id || []]));
-    } catch {
-      sellerGroups = new Map();
-    }
-    const groupIds = [...new Set([...sellerGroups.values()].flat())];
-    let adminGroupIds = new Set();
-    if (groupIds.length) {
+    const links = await this.getSellerClientLinks();
+    if (!sellersCache || sellersCache.key !== links.fetchedAt || sellersCache.expiresAt <= Date.now()) {
+      const sellerIds = [...new Set([
+        ...links.assigned.map((row) => row.salespersonId),
+        ...links.invoiced.map((row) => row.sellerId)
+      ].filter(Boolean))];
+      let rawSellers;
       try {
-        const groups = await searchReadAll('res.groups', [['id', 'in', groupIds]], ['name'], 'id asc');
-        adminGroupIds = new Set(groups.filter((group) => /administration|access rights|settings|administraci[oó]n|ajustes/i.test(
-          typeof group.name === 'string' ? group.name : JSON.stringify(group.name || '')
-        )).map((group) => group.id));
-      } catch {
-        adminGroupIds = new Set();
+        rawSellers = sellerIds.length
+          ? await searchReadAll('res.users', [['id', 'in', sellerIds], ['active', '=', true]], ['name', 'login', 'groups_id'], 'name asc, id asc')
+          : [];
+      } catch (error) {
+        if (sellersCache?.value) return { customers: catalogCustomers(links), sellers: sellersCache.value };
+        throw error;
       }
+      const groupIds = [...new Set(rawSellers.flatMap((row) => row.groups_id || []))];
+      let adminGroupIds = new Set();
+      if (groupIds.length) {
+        try {
+          const groups = await searchReadAll('res.groups', [['id', 'in', groupIds]], ['name'], 'id asc');
+          adminGroupIds = new Set(groups.filter((group) => /administration|access rights|settings|administraci[oó]n|ajustes/i.test(
+            typeof group.name === 'string' ? group.name : JSON.stringify(group.name || '')
+          )).map((group) => group.id));
+        } catch {
+          adminGroupIds = new Set();
+        }
+      }
+      sellersCache = {
+        key: links.fetchedAt,
+        expiresAt: Date.now() + LINKS_CACHE_MS,
+        value: rawSellers.map((row) => ({
+          id: row.id,
+          name: row.name,
+          login: row.login,
+          isOdooAdmin: (row.groups_id || []).some((groupId) => adminGroupIds.has(groupId))
+        }))
+      };
     }
+    return { customers: catalogCustomers(links), sellers: sellersCache.value };
+  },
+
+  /**
+   * Vínculos vendedor-cliente para Forecast (consulta pesada: se guarda en caché 30 min).
+   * - assigned: clientes cuyo vendedor asignado (res.partner.user_id) es el vendedor.
+   * - invoiced: pares vendedor/cliente comercial con al menos una factura de cliente publicada, de cualquier fecha.
+   * Si Odoo falla y hay una copia anterior, se devuelve esa copia marcada como stale.
+   */
+  async getSellerClientLinks({ forceRefresh = false } = {}) {
+    if (!forceRefresh && linksCache && linksCache.expiresAt > Date.now()) return linksCache.value;
+    if (linksRequest) return linksRequest;
+    if (!forceRefresh && !linksCache?.value) {
+      const failure = recentFailure(linksFailure);
+      if (failure) throw failure;
+    }
+    linksRequest = (async () => {
+      try {
+        const [rawAssigned, rawInvoiced, rawCustomers] = await Promise.all([
+          searchReadAll('res.partner', [['user_id', '!=', false]], ['name', 'user_id', 'commercial_partner_id'], 'id asc'),
+          execute('account.move', 'read_group', [[
+            ['move_type', '=', 'out_invoice'],
+            ['state', '=', 'posted'],
+            ['invoice_user_id', '!=', false]
+          ], ['invoice_user_id', 'commercial_partner_id'], ['invoice_user_id', 'commercial_partner_id']], { lazy: false }),
+          searchReadAll('res.partner', [['customer_rank', '>', 0], ['active', '=', true]], ['name', 'user_id', 'commercial_partner_id'], 'id asc')
+        ]);
+        const value = {
+          customers: rawCustomers.map((row) => ({ id: row.id, name: row.name, salespersonId: relation(row.user_id)?.id || null, commercialId: relation(row.commercial_partner_id)?.id || row.id, commercialName: relation(row.commercial_partner_id)?.name || row.name })),
+          assigned: rawAssigned.map((row) => {
+            const commercial = relation(row.commercial_partner_id);
+            return { id: row.id, name: row.name, salespersonId: relation(row.user_id)?.id || null, commercialId: commercial?.id || null, commercialName: commercial?.name || null };
+          }),
+          invoiced: rawInvoiced.map((row) => ({
+            sellerId: relation(row.invoice_user_id)?.id || null,
+            partnerId: relation(row.commercial_partner_id)?.id || null,
+            partnerName: relation(row.commercial_partner_id)?.name || null
+          })).filter((row) => row.sellerId && row.partnerId),
+          fetchedAt: new Date().toISOString(),
+          stale: false
+        };
+        linksCache = { value, expiresAt: Date.now() + LINKS_CACHE_MS };
+        linksFailure = null;
+        return value;
+      } catch (error) {
+        if (linksCache?.value) {
+          // Copia anterior: se sirve unos minutos más sin reintentar en cada petición.
+          linksCache = { value: { ...linksCache.value, stale: true }, expiresAt: Date.now() + STALE_RETRY_MS };
+          return linksCache.value;
+        }
+        linksFailure = rememberFailure(error);
+        throw error;
+      }
+    })();
+    try {
+      return await linksRequest;
+    } finally {
+      linksRequest = null;
+    }
+  },
+
+  /**
+   * Facturas (sin líneas) de un rango, pidiendo a Odoo meses completos: cada mes es una llave de la caché LRU,
+   * así el mes, el periodo del what-if y la semana comparten consultas. truncated = algún mes llegó al límite.
+   */
+  async getInvoicesForRange({ from, to }) {
+    return this.getInvoicesForRanges([{ from, to }]);
+  },
+
+  /** Igual que getInvoicesForRange, pero con varios rangos: solo pide los meses que tocan (sin repetir). */
+  async getInvoicesForRanges(ranges) {
+    const months = monthsCovering(ranges);
+    // Tope duro: nunca más de MAX_INVOICE_MONTHS consultas por petición (protege a Odoo y a la caché).
+    if (months.length > MAX_INVOICE_MONTHS) {
+      throw Object.assign(new Error(`Se pidieron ${months.length} meses de facturas`), {
+        status: 400, code: 'TOO_MANY_MONTHS', publicMessage: 'El periodo pedido es demasiado amplio. Elige un mes y una semana cercanos.'
+      });
+    }
+    const results = await Promise.all(months.map((month) => this.getCustomerInvoices({ ...month, includeLines: false })));
     return {
-      customers: rawCustomers.map((row) => ({ id: row.id, name: row.name, salespersonId: relation(row.user_id)?.id || null })),
-      sellers: salesSellers.map((row) => ({
-        id: row.id,
-        name: row.name,
-        login: row.login,
-        isOdooAdmin: (sellerGroups.get(row.id) || []).some((groupId) => adminGroupIds.has(groupId))
-      }))
+      orders: results.flatMap((result) => result.orders).filter((row) => inAnyRange(row.invoiceDate, ranges)),
+      truncated: results.some((result) => result.truncated),
+      months: months.length
     };
   },
 
@@ -186,9 +319,13 @@ export const odooService = {
 
   async getCustomerInvoices({ from, to, includeLines = true, forceRefresh = false }) {
     const cacheKey = `${from || 'all'}:${to || 'all'}:${includeLines}`;
-    const cached = invoiceCache.get(cacheKey);
+    const cached = cacheGet(cacheKey);
     if (!forceRefresh && cached?.expiresAt > Date.now()) return cached.value;
     if (invoiceRequests.has(cacheKey)) return invoiceRequests.get(cacheKey);
+    if (!forceRefresh && !cached) {
+      const failure = recentFailure(invoiceFailures.get(cacheKey));
+      if (failure) throw failure;
+    }
     const request = (async () => {
       const domain = [
       ['move_type', '=', 'out_invoice'],
@@ -203,7 +340,7 @@ export const odooService = {
       'team_id', 'company_id', 'currency_id', 'amount_untaxed', 'amount_tax',
       'amount_total', 'amount_residual', 'payment_state', 'x_studio_planta',
       'l10n_mx_edi_payment_policy', 'invoice_origin', 'create_date', 'write_date',
-      'invoice_line_ids'
+      'invoice_line_ids', 'commercial_partner_id'
     ];
       const rawInvoices = await searchReadAll('account.move', domain, invoiceFields, 'invoice_date asc, id asc');
       const orders = rawInvoices.map((invoice) => ({
@@ -218,6 +355,7 @@ export const odooService = {
       plant: invoice.x_studio_planta || 'Sin planta',
       origin: invoice.invoice_origin || null,
       customer: relation(invoice.partner_id),
+      commercialPartner: relation(invoice.commercial_partner_id),
       salesperson: relation(invoice.invoice_user_id),
       team: relation(invoice.team_id),
       company: relation(invoice.company_id),
@@ -261,13 +399,18 @@ export const odooService = {
       truncated: rawInvoices.length >= MAX_RECORDS,
       fetchedAt: new Date().toISOString()
       };
-      if (invoiceCache.size >= 6) invoiceCache.delete(invoiceCache.keys().next().value);
-      invoiceCache.set(cacheKey, { value: result, expiresAt: Date.now() + INVOICE_CACHE_MS });
+      cacheSet(cacheKey, result);
       return result;
     })();
     invoiceRequests.set(cacheKey, request);
     try {
-      return await request;
+      const result = await request;
+      invoiceFailures.delete(cacheKey);
+      return result;
+    } catch (error) {
+      invoiceFailures.set(cacheKey, rememberFailure(error));
+      while (invoiceFailures.size > INVOICE_CACHE_SIZE) invoiceFailures.delete(invoiceFailures.keys().next().value);
+      throw error;
     } finally {
       invoiceRequests.delete(cacheKey);
     }

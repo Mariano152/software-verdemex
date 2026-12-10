@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LuActivity, LuChartColumn, LuFuel, LuPlus, LuRefreshCw, LuRoute, LuTruck, LuUserPlus, LuUsers, LuWrench } from 'react-icons/lu';
+import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import './Dashboard.css';
 
 const number = (value, digits = 0) => Number(value || 0).toLocaleString('es-MX', { maximumFractionDigits: digits });
@@ -24,6 +26,7 @@ export default function Dashboard() {
   const [data, setData] = useState({ vehicles: [], drivers: [], routes: [], gasoline: [], maintenance: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,18 +38,19 @@ export default function Dashboard() {
         const responses = await Promise.all(urls.map((url) => fetch(url, { headers, cache: 'no-store', signal: controller.signal })));
         const payloads = await Promise.all(responses.map((response) => response.json().catch(() => ({}))));
         const failed = responses.findIndex((response) => !response.ok);
-        if (failed >= 0) throw new Error(payloads[failed].message || 'No se pudo cargar el resumen operativo');
+        if (failed >= 0) throw new Error(payloads[failed].message || 'No se pudo cargar el resumen operativo.');
         setData({ vehicles: payloads[0].vehicles || [], drivers: payloads[1].drivers || [], routes: payloads[2].routes || [], gasoline: payloads[3].gasolineRecords || [], maintenance: payloads[4].maintenanceRecords || [] });
         setError('');
       } catch (loadError) {
-        if (loadError.name !== 'AbortError') setError(loadError.message);
+        if (loadError.name !== 'AbortError') setError(loadError.message || 'No se pudo cargar el resumen operativo.');
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
     };
+    setLoading(true);
     load();
     return () => controller.abort();
-  }, []);
+  }, [reloadKey]);
 
   const summary = useMemo(() => {
     const now = new Date();
@@ -60,30 +64,102 @@ export default function Dashboard() {
 
   const vehicleStatus = useMemo(() => {
     const total = data.vehicles.length;
-    return [{ key: 'activo', status: 'Activos', color: '#27ae60' }, { key: 'mantenimiento', status: 'En mantenimiento', color: '#f39c12' }, { key: 'inactivo', status: 'Inactivos', color: '#e74c3c' }].map((item) => {
+    return [{ key: 'activo', status: 'Activos', tone: 'success' }, { key: 'mantenimiento', status: 'En mantenimiento', tone: 'warning' }, { key: 'inactivo', status: 'Inactivos', tone: 'danger' }].map((item) => {
       const count = data.vehicles.filter((vehicle) => normalizeStatus(vehicle.estado) === item.key).length;
       return { ...item, count, percentage: total ? count / total * 100 : 0 };
     });
   }, [data.vehicles]);
 
   const activities = useMemo(() => [
-    ...data.gasoline.map((record) => ({ id: `g-${record.id}`, type: 'Diesel', message: `${number(record.litros, 2)} L cargados a ${vehicleLabel(record)}`, date: record.created_at || record.fecha_carga })),
-    ...data.maintenance.map((record) => ({ id: `m-${record.id}`, type: 'Mantenimiento', message: `${record.tipo_mantenimiento || record.titulo || 'Servicio'} en ${vehicleLabel(record)}`, date: record.created_at || record.fecha_servicio })),
-    ...data.routes.map((route) => ({ id: `r-${route.id}`, type: 'Ruta', message: `${route.origen || 'Origen'} → ${route.destino || 'Destino'} · ${String(route.estatus || 'programada').replace('_', ' ')}`, date: route.updated_at || route.created_at || route.fecha_registro }))
+    ...data.gasoline.map((record) => ({ id: `g-${record.id}`, type: 'Diesel', kind: 'fuel', message: `${number(record.litros, 2)} L cargados a ${vehicleLabel(record)}`, date: record.created_at || record.fecha_carga })),
+    ...data.maintenance.map((record) => ({ id: `m-${record.id}`, type: 'Mantenimiento', kind: 'maintenance', message: `${record.tipo_mantenimiento || record.titulo || 'Servicio'} en ${vehicleLabel(record)}`, date: record.created_at || record.fecha_servicio })),
+    ...data.routes.map((route) => ({ id: `r-${route.id}`, type: 'Ruta', kind: 'route', message: `${route.origen || 'Origen'} → ${route.destino || 'Destino'} · ${String(route.estatus || 'programada').replace('_', ' ')}`, date: route.updated_at || route.created_at || route.fecha_registro }))
   ].filter((item) => item.date).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 8), [data]);
 
-  const stats = [{ label: 'Vehículos activos', value: number(summary.activeVehicles), icon: 'V', color: 'primary' }, { label: 'Conductores registrados', value: number(data.drivers.length), icon: 'C', color: 'accent' }, { label: 'Rutas activas', value: number(summary.activeRoutes), icon: 'R', color: 'warning' }, { label: 'Combustible cargado este mes', value: `${number(summary.monthlyLiters, 2)} L`, icon: 'G', color: 'success' }];
+  const stats = [
+    { label: 'Vehículos activos', value: number(summary.activeVehicles), hint: `de ${number(data.vehicles.length)} registrados`, Icon: LuTruck, tone: 'primary' },
+    { label: 'Conductores registrados', value: number(data.drivers.length), hint: 'Padrón de conductores', Icon: LuUsers, tone: 'accent' },
+    { label: 'Rutas activas', value: number(summary.activeRoutes), hint: 'Programadas o en proceso', Icon: LuRoute, tone: 'warning' },
+    { label: 'Combustible cargado este mes', value: `${number(summary.monthlyLiters, 2)} L`, hint: 'Diesel del mes en curso', Icon: LuFuel, tone: 'success' }
+  ];
+  const quickActions = [
+    { to: '/vehicles/create', label: 'Añadir vehículo', Icon: LuPlus },
+    { to: '/drivers/create', label: 'Registrar conductor', Icon: LuUserPlus },
+    { to: '/routes/create', label: 'Crear ruta', Icon: LuRoute },
+    { to: '/analytics', label: 'Ver análisis', Icon: LuChartColumn }
+  ];
+  const activityIcons = { fuel: LuFuel, maintenance: LuWrench, route: LuRoute };
+  const hasData = data.vehicles.length || data.drivers.length || data.routes.length || data.gasoline.length || data.maintenance.length;
 
   return <div className='dashboard'>
-    <div className='dashboard-header'><h1>Dashboard Principal</h1><p className='subtitle'>Resumen operativo actualizado con información del sistema</p></div>
-    {error ? <div className='dashboard-error'>{error}</div> : null}
-    {loading ? <div className='dashboard-loading'>Cargando información operativa...</div> : <>
-      <div className='stats-grid'>{stats.map((stat) => <div key={stat.label} className={`stat-card stat-${stat.color}`}><div className='stat-icon'>{stat.icon}</div><div className='stat-info'><p className='stat-label'>{stat.label}</p><p className='stat-value'>{stat.value}</p></div></div>)}</div>
-      <div className='dashboard-grid'>
-        <div className='card'><div className='card-header'>Estado actual de vehículos</div><div className='card-body'>{vehicleStatus.map((item) => <div key={item.key} className='status-item'><div className='status-info'><span className='status-label'>{item.status}</span><span className='status-count'>{item.count} unidades</span></div><div className='status-bar'><div className='status-progress' style={{ width: `${item.percentage}%`, backgroundColor: item.color }} /></div><span className='status-percentage'>{number(item.percentage, 1)}%</span></div>)}</div></div>
-        <div className='card'><div className='card-header'>Acciones rápidas</div><div className='card-body actions-list'><Link to='/vehicles/create' className='action-btn'><span className='action-icon'>+</span><span className='action-text'>Añadir vehículo</span></Link><Link to='/drivers/create' className='action-btn'><span className='action-icon'>C</span><span className='action-text'>Registrar conductor</span></Link><Link to='/routes/create' className='action-btn'><span className='action-icon'>R</span><span className='action-text'>Crear ruta</span></Link><Link to='/analytics' className='action-btn'><span className='action-icon'>A</span><span className='action-text'>Ver análisis</span></Link></div></div>
+    <PageHeader
+      eyebrow='Resumen operativo'
+      title='Dashboard Principal'
+      caption='Resumen operativo actualizado con información del sistema'
+      actions={!loading ? <button type='button' className='btn btn-outline' onClick={() => setReloadKey((key) => key + 1)}><LuRefreshCw aria-hidden='true' /> Actualizar</button> : null}
+    />
+    {loading ? <PageSkeleton tiles={4} panels={2} label='Cargando información operativa…' /> : error && !hasData ? (
+      <PageState
+        variant='error'
+        boxed
+        title='No pudimos cargar el resumen'
+        text={error}
+        action={<button type='button' className='btn btn-primary' onClick={() => setReloadKey((key) => key + 1)}>Reintentar</button>}
+      />
+    ) : <>
+      {error ? <div className='dashboard-error' role='alert'>{error}</div> : null}
+      <section className='dash-kpis' aria-label='Indicadores principales'>
+        {stats.map((stat) => {
+          const StatIcon = stat.Icon;
+          return <article key={stat.label} className={`dash-kpi dash-kpi--${stat.tone}`}>
+            <span className='dash-kpi__icon' aria-hidden='true'><StatIcon /></span>
+            <div className='dash-kpi__body'>
+              <p className='dash-kpi__label'>{stat.label}</p>
+              <p className='dash-kpi__value vx-num'>{stat.value}</p>
+              <p className='dash-kpi__hint'>{stat.hint}</p>
+            </div>
+          </article>;
+        })}
+      </section>
+      <div className='dash-grid'>
+        <section className='card dash-panel' aria-labelledby='dash-status-title'>
+          <div className='card-header'><h2 id='dash-status-title' className='dash-panel__title'>Estado actual de vehículos</h2></div>
+          <div className='card-body'>
+            {data.vehicles.length ? <ul className='dash-status-list'>
+              {vehicleStatus.map((item) => <li key={item.key} className={`dash-status dash-status--${item.tone}`}>
+                <div className='dash-status__info'>
+                  <span className='dash-status__label'><span className='dash-status__dot' aria-hidden='true' />{item.status}</span>
+                  <span className='dash-status__count vx-num'>{number(item.count)} unidades · {number(item.percentage, 1)}%</span>
+                </div>
+                <div className='dash-status__bar' role='img' aria-label={`${item.status}: ${number(item.percentage, 1)}% de la flotilla`}><div className='dash-status__progress' style={{ width: `${item.percentage}%` }} /></div>
+              </li>)}
+            </ul> : <PageState title='Sin vehículos registrados' text='Registra la primera unidad para ver su estado aquí.' action={<Link to='/vehicles/create' className='btn btn-primary'>Añadir vehículo</Link>} />}
+          </div>
+        </section>
+        <section className='card dash-panel' aria-labelledby='dash-actions-title'>
+          <div className='card-header'><h2 id='dash-actions-title' className='dash-panel__title'>Acciones rápidas</h2></div>
+          <div className='card-body dash-actions'>
+            {quickActions.map((action) => { const ActionIcon = action.Icon; return <Link key={action.to} to={action.to} className='dash-action'><span className='dash-action__icon' aria-hidden='true'><ActionIcon /></span><span className='dash-action__text'>{action.label}</span></Link>; })}
+          </div>
+        </section>
       </div>
-      <div className='card mt-3'><div className='card-header'>Actividad reciente</div><div className='card-body'>{activities.length ? <div className='activity-list'>{activities.map((activity) => <div key={activity.id} className='activity-item'><div className='activity-dot' /><div className='activity-content'><div className='activity-header'><span className='activity-type'>{activity.type}</span><span className='activity-time'>{relativeTime(activity.date)}</span></div><p className='activity-message'>{activity.message}</p></div></div>)}</div> : <div className='dashboard-empty'>Todavía no hay actividad operativa registrada.</div>}</div></div>
+      <section className='card dash-panel dash-activity' aria-labelledby='dash-activity-title'>
+        <div className='card-header'><h2 id='dash-activity-title' className='dash-panel__title'>Actividad reciente</h2></div>
+        <div className='card-body'>
+          {activities.length ? <ol className='dash-activity__list'>
+            {activities.map((activity) => {
+              const Icon = activityIcons[activity.kind] || LuActivity;
+              return <li key={activity.id} className={`dash-activity__item dash-activity__item--${activity.kind}`}>
+                <span className='dash-activity__icon' aria-hidden='true'><Icon /></span>
+                <div className='dash-activity__content'>
+                  <div className='dash-activity__header'><span className='dash-activity__type'>{activity.type}</span><time className='dash-activity__time' dateTime={String(activity.date)}>{relativeTime(activity.date)}</time></div>
+                  <p className='dash-activity__message'>{activity.message}</p>
+                </div>
+              </li>;
+            })}
+          </ol> : <PageState icon={LuActivity} title='Sin actividad reciente' text='Todavía no hay actividad operativa registrada. Las cargas de diesel, mantenimientos y rutas aparecerán aquí.' action={<button type='button' className='btn btn-outline' onClick={() => setReloadKey((key) => key + 1)}>Actualizar</button>} />}
+        </div>
+      </section>
     </>}
   </div>;
 }

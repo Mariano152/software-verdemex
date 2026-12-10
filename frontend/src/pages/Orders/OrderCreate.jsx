@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { LuArrowLeft } from 'react-icons/lu';
+import { PageHeader } from '../../components/PageState/PageState';
 import { createRoute, fetchRouteDependencies } from './routeApi';
 import {
   buildRoutePayload,
@@ -60,29 +62,31 @@ const OrderCreate = () => {
 
   return (
     <div className="order-create">
-      <div className="form-header">
-        <div>
-          <h1>Crear Nueva Ruta</h1>
-          <p className="subtitle">Registra la ruta, unidad, conductor y valor monetario</p>
-        </div>
-        <Link to="/routes" className="btn btn-secondary">
-          Volver
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Rutas"
+        title="Crear nueva ruta"
+        caption="Registra la ruta, unidad, conductor y valor monetario. Los campos con * son obligatorios."
+        actions={(
+          <Link to="/routes" className="btn btn-outline">
+            <LuArrowLeft aria-hidden="true" />
+            Volver
+          </Link>
+        )}
+      />
 
       {error && (
-        <div className="error-message">
+        <div className="alert alert-danger" role="alert">
           {error}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="order-form">
         <section className="form-section">
-          <h3>Asignacion Operativa</h3>
+          <h2 className="form-section-title"><span className="vx-step-num" aria-hidden="true">1</span>Asignación operativa</h2>
           <div className="form-row">
             <div className="form-group">
-              <label>Conductor *</label>
-              <select name="conductor_id" value={formData.conductor_id} onChange={handleChange} required disabled={loadingDependencies}>
+              <label htmlFor="order-create-conductor-id">Conductor *</label>
+              <select id="order-create-conductor-id" name="conductor_id" value={formData.conductor_id} onChange={handleChange} required disabled={loadingDependencies}>
                 <option value="">Selecciona un conductor</option>
                 {drivers.map((driver) => (
                   <option key={driver.id} value={driver.id}>
@@ -92,9 +96,9 @@ const OrderCreate = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>Vehiculo *</label>
-              <select name="vehiculo_id" value={formData.vehiculo_id} onChange={handleChange} required disabled={loadingDependencies}>
-                <option value="">Selecciona un vehiculo</option>
+              <label htmlFor="order-create-vehiculo-id">Vehículo *</label>
+              <select id="order-create-vehiculo-id" name="vehiculo_id" value={formData.vehiculo_id} onChange={handleChange} required disabled={loadingDependencies}>
+                <option value="">Selecciona un vehículo</option>
                 {vehicles.map((vehicle) => (
                   <option key={vehicle.id} value={vehicle.id}>
                     {getVehicleLabel(vehicle)}
@@ -103,8 +107,8 @@ const OrderCreate = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>Tipo de unidad *</label>
-              <select name="tipo_unidad" value={formData.tipo_unidad} onChange={handleChange}>
+              <label htmlFor="order-create-tipo-unidad">Tipo de unidad *</label>
+              <select id="order-create-tipo-unidad" aria-required="true" name="tipo_unidad" value={formData.tipo_unidad} onChange={handleChange}>
                 {ROUTE_TYPE_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
@@ -114,61 +118,61 @@ const OrderCreate = () => {
         </section>
 
         <section className="form-section">
-          <h3>Ruta y Logistica</h3>
+          <h2 className="form-section-title"><span className="vx-step-num" aria-hidden="true">2</span>Ruta y logística</h2>
           <div className="form-row">
             <div className="form-group">
-              <label>Origen *</label>
-              <input type="text" name="origen" value={formData.origen} onChange={handleChange} required />
+              <label htmlFor="order-create-origen">Origen *</label>
+              <input id="order-create-origen" type="text" name="origen" value={formData.origen} onChange={handleChange} required />
             </div>
             <div className="form-group">
-              <label>Destino *</label>
-              <input type="text" name="destino" value={formData.destino} onChange={handleChange} required />
+              <label htmlFor="order-create-destino">Destino *</label>
+              <input id="order-create-destino" type="text" name="destino" value={formData.destino} onChange={handleChange} required />
             </div>
           </div>
           <div className="form-row">
             <div className="form-group">
-              <label>Kilometros programados *</label>
-              <input type="number" min="0" step="0.01" name="kilometros_programados" value={formData.kilometros_programados} onChange={handleChange} required />
+              <label htmlFor="order-create-kilometros-programados">Kilómetros programados *</label>
+              <input id="order-create-kilometros-programados" type="number" min="0" step="0.01" name="kilometros_programados" value={formData.kilometros_programados} onChange={handleChange} required />
             </div>
             <div className="form-group">
-              <label>Metros cubicos enviados *</label>
-              <input type="number" min="0" step="0.01" name="metros_cubicos_enviados" value={formData.metros_cubicos_enviados} onChange={handleChange} required />
+              <label htmlFor="order-create-metros-cubicos-enviados">Metros cúbicos enviados *</label>
+              <input id="order-create-metros-cubicos-enviados" type="number" min="0" step="0.01" name="metros_cubicos_enviados" value={formData.metros_cubicos_enviados} onChange={handleChange} required />
             </div>
             <div className="form-group">
-              <label>Valor monetario *</label>
-              <input type="number" min="0" step="0.01" name="valor_monetario" value={formData.valor_monetario} onChange={handleChange} required />
+              <label htmlFor="order-create-valor-monetario">Valor monetario *</label>
+              <input id="order-create-valor-monetario" type="number" min="0" step="0.01" name="valor_monetario" value={formData.valor_monetario} onChange={handleChange} required />
             </div>
           </div>
         </section>
 
         <section className="form-section">
-          <h3>Fechas y Seguimiento</h3>
+          <h2 className="form-section-title"><span className="vx-step-num" aria-hidden="true">3</span>Fechas y seguimiento</h2>
           <div className="form-row">
             <div className="form-group">
-              <label>Fecha de registro *</label>
-              <input type="date" name="fecha_registro" value={formData.fecha_registro} onChange={handleChange} required />
+              <label htmlFor="order-create-fecha-registro">Fecha de registro *</label>
+              <input id="order-create-fecha-registro" type="date" name="fecha_registro" value={formData.fecha_registro} onChange={handleChange} required />
             </div>
             <div className="form-group">
-              <label>Fecha de entrega *</label>
-              <input type="date" name="fecha_entrega" value={formData.fecha_entrega} onChange={handleChange} required />
+              <label htmlFor="order-create-fecha-entrega">Fecha de entrega *</label>
+              <input id="order-create-fecha-entrega" type="date" name="fecha_entrega" value={formData.fecha_entrega} onChange={handleChange} required />
             </div>
           </div>
           <div className="form-group">
-            <label>Descripcion</label>
-            <textarea name="descripcion" value={formData.descripcion} onChange={handleChange} rows="3"></textarea>
+            <label htmlFor="order-create-descripcion">Descripción</label>
+            <textarea id="order-create-descripcion" name="descripcion" value={formData.descripcion} onChange={handleChange} rows="3"></textarea>
           </div>
           <div className="form-group">
-            <label>Observaciones</label>
-            <textarea name="observaciones" value={formData.observaciones} onChange={handleChange} rows="3"></textarea>
+            <label htmlFor="order-create-observaciones">Observaciones</label>
+            <textarea id="order-create-observaciones" name="observaciones" value={formData.observaciones} onChange={handleChange} rows="3"></textarea>
           </div>
         </section>
 
         <div className="form-actions">
-          <button type="button" onClick={() => navigate('/routes')} className="btn btn-secondary">
+          <button type="button" onClick={() => navigate('/routes')} className="btn btn-outline">
             Cancelar
           </button>
           <button type="submit" className="btn btn-primary" disabled={saving || loadingDependencies}>
-            {saving ? 'Guardando...' : 'Crear Ruta'}
+            {saving ? 'Guardando…' : 'Crear ruta'}
           </button>
         </div>
       </form>

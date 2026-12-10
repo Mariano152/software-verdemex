@@ -1,47 +1,70 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  LuBell,
+  LuChartLine,
+  LuCylinder,
+  LuFuel,
+  LuIdCard,
+  LuLayoutDashboard,
+  LuLeaf,
+  LuLogOut,
+  LuMenu,
+  LuPanelLeftClose,
+  LuPanelLeftOpen,
+  LuReceipt,
+  LuRoute,
+  LuStar,
+  LuTrendingUp,
+  LuTruck,
+  LuUserRound,
+  LuUsers,
+  LuWrench,
+  LuX
+} from 'react-icons/lu';
 import { useAuth } from '../../hooks/useAuth';
+import useDialogA11y from '../../hooks/useDialogA11y';
 import './Layout.css';
 
 const SECTION_METADATA = [
-  { match: '/gasoline', section: 'Diesel', caption: 'Bitacora global de cargas, kilometrajes y documentos' },
-  { match: '/inventory', section: 'Inventario', caption: 'Control de pipas, capacidad maxima y recargas de combustible' },
-  { match: '/maintenance', section: 'Mantenimiento', caption: 'Bitacora global de servicios y proximos cambios de aceite' },
-  { match: '/vehicles', section: 'Vehiculos', caption: 'Gestion de flotilla, documentos y operacion diaria' },
-  { match: '/drivers', section: 'Conductores', caption: 'Control de perfiles, desempeno y asignaciones' },
+  { match: '/gasoline', section: 'Diesel', caption: 'Bitácora global de cargas, kilometrajes y documentos' },
+  { match: '/inventory', section: 'Inventario', caption: 'Control de pipas, capacidad máxima y recargas de combustible' },
+  { match: '/maintenance', section: 'Mantenimiento', caption: 'Bitácora global de servicios y próximos cambios de aceite' },
+  { match: '/vehicles', section: 'Vehículos', caption: 'Gestión de flotilla, documentos y operación diaria' },
+  { match: '/drivers', section: 'Conductores', caption: 'Control de perfiles, desempeño y asignaciones' },
   { match: '/calificar', section: 'Calificar', caption: 'Seguimiento semanal de ratings para todos los conductores' },
-  { match: '/routes', section: 'Rutas', caption: 'Planeacion operativa, asignaciones y entregas programadas' },
+  { match: '/routes', section: 'Rutas', caption: 'Planeación operativa, asignaciones y entregas programadas' },
   { match: '/analytics', section: 'Analytics', caption: 'Indicadores y visibilidad del negocio' },
   { match: '/sales', section: 'Odoo', caption: 'Facturas de clientes y cobranza sincronizadas desde Odoo' },
   { match: '/forecast', section: 'Forecast', caption: 'Metas mensuales y compromisos semanales del equipo comercial' },
-  { match: '/users', section: 'Usuarios', caption: 'Administracion de accesos y perfiles internos' },
+  { match: '/users', section: 'Usuarios', caption: 'Administración de accesos y perfiles internos' },
   { match: '/notifications', section: 'Notificaciones', caption: 'Trazabilidad completa de movimientos del sistema' },
-  { match: '/profile', section: 'Perfil', caption: 'Informacion de cuenta y preferencias' },
+  { match: '/profile', section: 'Perfil', caption: 'Información de cuenta y preferencias' },
   { match: '/dashboard', section: 'Dashboard', caption: 'Resumen ejecutivo del sistema' }
 ];
 
 const ADMIN_MENU_ITEMS = [
-  { path: '/dashboard', label: 'Dashboard', icon: '📊' },
-  { path: '/gasoline', label: 'Diesel', icon: '⛽' },
-  { path: '/inventory', label: 'Inventario', icon: '🛢️' },
-  { path: '/maintenance', label: 'Mantenimiento', icon: '🛠️' },
-  { path: '/vehicles', label: 'Vehiculos', icon: '🚚' },
-  { path: '/drivers', label: 'Conductores', icon: '👨‍✈️' },
-  { path: '/calificar', label: 'Calificar', icon: '📝' },
-  { path: '/routes', label: 'Rutas', icon: '🗺️' },
-  { path: '/analytics', label: 'Analytics', icon: '📈' },
-  { path: '/sales', label: 'Odoo', icon: '🧾' },
-  { path: '/users', label: 'Usuarios', icon: '👥' },
-  { path: '/notifications', label: 'Notificaciones', icon: '🔔' },
-  { path: '/forecast', label: 'Forecast', icon: '📈' }
+  { path: '/dashboard', label: 'Dashboard', icon: LuLayoutDashboard },
+  { path: '/gasoline', label: 'Diesel', icon: LuFuel },
+  { path: '/inventory', label: 'Inventario', icon: LuCylinder },
+  { path: '/maintenance', label: 'Mantenimiento', icon: LuWrench },
+  { path: '/vehicles', label: 'Vehículos', icon: LuTruck },
+  { path: '/drivers', label: 'Conductores', icon: LuIdCard },
+  { path: '/calificar', label: 'Calificar', icon: LuStar },
+  { path: '/routes', label: 'Rutas', icon: LuRoute },
+  { path: '/analytics', label: 'Analytics', icon: LuChartLine },
+  { path: '/sales', label: 'Odoo', icon: LuReceipt },
+  { path: '/users', label: 'Usuarios', icon: LuUsers },
+  { path: '/notifications', label: 'Notificaciones', icon: LuBell },
+  { path: '/forecast', label: 'Forecast', icon: LuTrendingUp }
 ];
 
 const DRIVER_MENU_ITEMS = [
-  { path: '/profile', label: 'Mi portal', icon: '👤' }
+  { path: '/profile', label: 'Mi portal', icon: LuUserRound }
 ];
 
 const SELLER_MENU_ITEMS = [
-  { path: '/forecast', label: 'Mi forecast', icon: '📈' }
+  { path: '/forecast', label: 'Mi forecast', icon: LuTrendingUp }
 ];
 
 const MENU_PERMISSIONS = {
@@ -51,30 +74,74 @@ const MENU_PERMISSIONS = {
   '/notifications': 'notifications.view', '/forecast': 'forecast.view'
 };
 
+// Por debajo de 1024px el menú lateral es un panel deslizable (drawer); a partir de ahí, barra lateral colapsable.
+const DESKTOP_QUERY = '(min-width: 1024px)';
+
+function subscribeDesktop(callback) {
+  const media = window.matchMedia(DESKTOP_QUERY);
+  media.addEventListener('change', callback);
+  return () => media.removeEventListener('change', callback);
+}
+
+const getDesktopSnapshot = () => window.matchMedia(DESKTOP_QUERY).matches;
+const getDesktopServerSnapshot = () => true;
+
 export default function Layout({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Ruta en la que se abrió el drawer: al navegar a otra ruta el drawer queda cerrado sin efectos extra.
+  const [drawerPath, setDrawerPath] = useState(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, getDesktopServerSnapshot);
+  const sidebarRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  const backdropRef = useRef(null);
 
+  // Cualquier cambio de ruta (clic, Atrás/Adelante o navegación programática) descarta el drawer,
+  // para que no vuelva a abrirse solo al regresar a la ruta donde se abrió.
+  if (drawerPath !== null && drawerPath !== location.pathname) {
+    setDrawerPath(null);
+  }
+
+  const drawerOpen = !isDesktop && drawerPath === location.pathname;
+  // En el drawer siempre se muestran las etiquetas; el modo colapsado es solo de escritorio.
+  const showLabels = !isDesktop || sidebarOpen;
+
+  const closeDrawer = useCallback(() => setDrawerPath(null), []);
+
+  // Al pasar a escritorio (p. ej. girar una tableta) el drawer se descarta para que no reaparezca después.
   useEffect(() => {
-    const viewport = document.querySelector('meta[name="viewport"]');
-    if (!viewport) return undefined;
-    viewport.setAttribute('content', 'width=1440, minimum-scale=0.2, maximum-scale=5, user-scalable=yes');
-    return () => viewport.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes');
-  }, []);
+    const media = window.matchMedia(DESKTOP_QUERY);
+    const handleChange = (event) => {
+      if (event.matches) closeDrawer();
+    };
+    media.addEventListener('change', handleChange);
+    return () => media.removeEventListener('change', handleChange);
+  }, [closeDrawer]);
+
+  // Drawer móvil: mismo comportamiento que un diálogo modal (foco atrapado, Esc, foco devuelto al botón de menú).
+  useDialogA11y({
+    isOpen: drawerOpen,
+    onClose: closeDrawer,
+    dialogRef: sidebarRef,
+    overlayRef: backdropRef,
+    returnFocusRef: menuButtonRef,
+    getInitialFocus: () => sidebarRef.current?.querySelector('.nav-item[aria-current="page"]')
+  });
 
   const handleLogout = () => {
+    closeDrawer();
     logout();
     navigate('/');
   };
 
   const menuItems = (user?.role === 'conductor' ? DRIVER_MENU_ITEMS : user?.role === 'vendedor' ? SELLER_MENU_ITEMS : ADMIN_MENU_ITEMS)
-    .filter((item) => (user?.role === 'vendedor' && item.path === '/forecast') || !MENU_PERMISSIONS[item.path] || user?.permissions === 'all' || user?.permissions?.includes(MENU_PERMISSIONS[item.path]));
+    .filter((item) => (item.path === '/forecast' && (user?.role === 'vendedor' || user?.odooUserId)) || !MENU_PERMISSIONS[item.path] || user?.permissions === 'all' || user?.permissions?.includes(MENU_PERMISSIONS[item.path]));
 
   const currentSection = SECTION_METADATA.find(({ match }) => location.pathname.startsWith(match)) || {
     section: 'Panel',
-    caption: 'Administracion operativa de Verdemex'
+    caption: 'Administración operativa de Verdemex'
   };
 
   const resolvedSection = user?.role === 'conductor' && currentSection.section === 'Perfil'
@@ -89,41 +156,60 @@ export default function Layout({ children }) {
   const displayAvatar = user?.avatar || displayName.charAt(0).toUpperCase();
 
   return (
-    <div className="layout">
-      <aside className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}>
+    <div className={`layout ${drawerOpen ? 'drawer-open' : ''}`}>
+      <a className="skip-link" href="#main-content">Saltar al contenido</a>
+
+      <aside
+        id="app-sidebar"
+        ref={sidebarRef}
+        className={`sidebar ${sidebarOpen ? 'open' : 'closed'}`}
+        aria-label="Menú principal"
+        inert={!isDesktop && !drawerOpen}
+      >
         <div className="sidebar-header">
           <div className="logo">
-            <span className="logo-icon">🌿</span>
-            {sidebarOpen && (
+            <span className="logo-icon" aria-hidden="true"><LuLeaf /></span>
+            {showLabels && (
               <div className="logo-copy">
                 <span className="logo-text">Verdemex</span>
                 <span className="logo-subtext">Fleet OS</span>
               </div>
             )}
           </div>
-          <button
-            type="button"
-            className="toggle-sidebar"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            aria-label={sidebarOpen ? 'Colapsar menu lateral' : 'Expandir menu lateral'}
-          >
-            {sidebarOpen ? '◀' : '▶'}
-          </button>
+          {isDesktop ? (
+            <button
+              type="button"
+              className="toggle-sidebar"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              aria-label={sidebarOpen ? 'Colapsar menú lateral' : 'Expandir menú lateral'}
+              aria-expanded={sidebarOpen}
+            >
+              {sidebarOpen ? <LuPanelLeftClose aria-hidden="true" /> : <LuPanelLeftOpen aria-hidden="true" />}
+            </button>
+          ) : (
+            <button type="button" className="toggle-sidebar" onClick={closeDrawer} aria-label="Cerrar menú">
+              <LuX aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         <nav className="sidebar-nav">
           {menuItems.map((item) => {
             const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+            const Icon = item.icon;
 
             return (
               <Link
                 key={item.path}
                 to={item.path}
                 className={`nav-item ${isActive ? 'active' : ''}`}
-                title={!sidebarOpen ? item.label : ''}
+                title={!showLabels ? item.label : undefined}
+                aria-label={!showLabels ? item.label : undefined}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={closeDrawer}
               >
-                <span className="nav-icon">{item.icon}</span>
-                {sidebarOpen && <span className="nav-label">{item.label}</span>}
+                <span className="nav-icon" aria-hidden="true"><Icon /></span>
+                {showLabels && <span className="nav-label">{item.label}</span>}
               </Link>
             );
           })}
@@ -132,24 +218,39 @@ export default function Layout({ children }) {
         <div className="sidebar-footer">
           <div className="user-info">
             <div className="user-avatar">{displayAvatar}</div>
-            {sidebarOpen && (
+            {showLabels && (
               <div className="user-details">
                 <p className="user-name">{displayName}</p>
                 <p className="user-role">{displayRole}</p>
               </div>
             )}
           </div>
-          <button className="sidebar-logout-btn" onClick={handleLogout}>
-            <span>Salir</span>
+          <button type="button" className="sidebar-logout-btn" onClick={handleLogout} aria-label={showLabels ? undefined : 'Cerrar sesión'}>
+            <LuLogOut aria-hidden="true" />
+            {showLabels && <span>Salir</span>}
           </button>
         </div>
       </aside>
 
+      {drawerOpen && <div ref={backdropRef} className="sidebar-backdrop" aria-hidden="true" />}
+
       <div className="main-content">
         <header className="header">
+          <button
+            ref={menuButtonRef}
+            type="button"
+            className="menu-toggle"
+            onClick={() => setDrawerPath(location.pathname)}
+            aria-label="Abrir menú"
+            aria-expanded={drawerOpen}
+            aria-controls="app-sidebar"
+          >
+            <LuMenu aria-hidden="true" />
+          </button>
           <div className="header-left">
-            <span className="header-eyebrow">Sistema de Gestion de Flotilla</span>
-            <h2>{resolvedSection.section}</h2>
+            <span className="header-eyebrow">Sistema de Gestión de Flotilla</span>
+            {/* No es encabezado: el <h1> lo pone cada página; aquí solo se indica la sección actual. */}
+            <p className="header-title">{resolvedSection.section}</p>
             <p className="header-caption">{resolvedSection.caption}</p>
           </div>
           <div className="header-right">
@@ -157,15 +258,16 @@ export default function Layout({ children }) {
               <span className="welcome-label">Bienvenido,</span>
               <strong className="welcome-name">{displayName}</strong>
             </div>
-            {!sidebarOpen && (
-              <button className="sidebar-logout-btn compact" onClick={handleLogout}>
+            {isDesktop && !sidebarOpen && (
+              <button type="button" className="sidebar-logout-btn compact" onClick={handleLogout}>
+                <LuLogOut aria-hidden="true" />
                 <span>Salir</span>
               </button>
             )}
           </div>
         </header>
 
-        <main className="page-content">
+        <main id="main-content" className="page-content" tabIndex={-1}>
           {children}
         </main>
       </div>

@@ -222,14 +222,38 @@
     grid-template-columns: 1fr;
   }
 
+  /* Pantalla chica: hoja a todo lo ancho, alto máximo de la ventana, scroll interno,
+     encabezado y acciones fijos dentro del modal. */
   .maintenance-modal-overlay {
-    padding: 12px;
+    padding: 0;
+    align-items: flex-end;
+    overflow: hidden;
   }
 
   .maintenance-modal {
     width: 100%;
-    border-radius: 20px;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 20px 20px 0 0;
     padding: 18px;
+  }
+
+  .maintenance-modal-actions {
+    flex-wrap: wrap;
+    padding-bottom: 18px;
+    z-index: 2;
+  }
+
+  .maintenance-modal-actions button {
+    flex: 1 1 140px;
+    min-height: 44px;
+  }
+
+  .maintenance-close-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .maintenance-modal-header {

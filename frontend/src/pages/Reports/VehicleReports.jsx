@@ -1,4 +1,5 @@
 import React from 'react';
+import { LuArrowLeft, LuTruck } from 'react-icons/lu';
 import { Link } from 'react-router-dom';
 import { mockVehicles } from '../../data/mockData';
 import './Reports.css';
@@ -12,11 +13,11 @@ const VehicleReports = () => {
     <div className="report-page">
       <div className="report-header">
         <div>
-          <h1>🚗 Reporte de Vehículos</h1>
+          <h1><LuTruck aria-hidden="true" className="report-title-icon" /> Reporte de Vehículos</h1>
           <p className="subtitle">Análisis detallado de la flota</p>
         </div>
         <Link to="/analytics" className="btn btn-secondary">
-          ← Volver a Analytics
+          <LuArrowLeft aria-hidden="true" /> Volver a Análisis
         </Link>
       </div>
 
@@ -24,7 +25,7 @@ const VehicleReports = () => {
       <div className="report-stats">
         <div className="stat-box">
           <span className="stat-label">Total Vehículos</span>
-          <p className="stat-value">{mockVehicles.length}</p>
+          <p className="stat-value vx-num">{mockVehicles.length.toLocaleString('es-MX')}</p>
         </div>
         <div className="stat-box">
           <span className="stat-label">Capac. Combinada</span>
@@ -41,7 +42,7 @@ const VehicleReports = () => {
       </div>
 
       {/* TABLE */}
-      <div className="report-table-container">
+      <div className="report-table-container table-scroll" tabIndex={0} role="region" aria-label="Reporte de vehículos">
         <table className="report-table">
           <thead>
             <tr>
@@ -62,13 +63,13 @@ const VehicleReports = () => {
                 <td>{vehicle.model}</td>
                 <td>{vehicle.type}</td>
                 <td>
-                  <span className="badge" style={{backgroundColor: vehicle.status === 'En ruta' ? '#2d7a3e' : '#6b7280'}}>
+                  <span className={`badge ${vehicle.status === 'En ruta' ? 'badge-success' : 'badge-primary'}`}>
                     {vehicle.status}
                   </span>
                 </td>
-                <td>{vehicle.mileage.toLocaleString()}</td>
+                <td className="vx-num">{Number(vehicle.mileage || 0).toLocaleString('es-MX')}</td>
                 <td>{vehicle.fuelLevel}%</td>
-                <td>{vehicle.capacity.toLocaleString()} kg</td>
+                <td className="vx-num">{Number(vehicle.capacity || 0).toLocaleString('es-MX')} kg</td>
                 <td>{vehicle.year}</td>
               </tr>
             ))}

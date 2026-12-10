@@ -58,16 +58,16 @@
 }
 
 .progress-indicator .step.active {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: white;
   border-color: var(--color-primary-dark);
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
 }
 
 .progress-indicator .step.completed {
-  background-color: var(--color-success);
+  background-color: var(--color-success-text);
   color: white;
-  border-color: var(--color-success);
+  border-color: var(--color-success-text);
 }
 
 .progress-indicator .step-line {
@@ -108,7 +108,7 @@
 }
 
 .step-content h2 {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   margin-bottom: 0.5rem;
   font-size: 1.5rem;
 }
@@ -138,7 +138,8 @@
   grid-column: 1 / -1;
 }
 
-.form-group label {
+.form-group label,
+.form-group .form-label {
   font-weight: 600;
   margin-bottom: 0.4rem;
   color: var(--color-text-dark);
@@ -161,8 +162,8 @@
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
 }
 
 .form-group input.error,
@@ -200,7 +201,7 @@
 }
 
 .entity-create-tab.active {
-  background: #2f9d1f;
+  background: var(--color-primary-strong);
   color: white;
 }
 
@@ -269,7 +270,7 @@
 }
 
 .status-active input:checked ~ .status-label {
-  color: var(--color-success);
+  color: var(--color-success-text);
 }
 
 .status-inactive {
@@ -278,7 +279,7 @@
 }
 
 .status-inactive input:checked ~ .status-label {
-  color: #e67e22;
+  color: var(--color-warning-text);
   font-weight: 700;
 }
 
@@ -288,7 +289,7 @@
 }
 
 .status-maintenance input:checked ~ .status-label {
-  color: var(--color-warning);
+  color: var(--color-warning-text);
 }
 
 .status-radio:hover {
@@ -318,7 +319,7 @@
 }
 
 .document-header h3 {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   margin: 0;
   font-size: 1.1rem;
 }
@@ -345,7 +346,7 @@
 }
 
 .btn-add-document {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: white;
   border: 1px dashed var(--color-primary-dark);
   padding: 1rem;
@@ -408,11 +409,11 @@
 
 .safety-options .option:hover {
   border-color: var(--color-primary);
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .safety-options .option.selected {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: white;
   border-color: var(--color-primary-dark);
 }
@@ -431,8 +432,8 @@
 
 .safety-observations:focus {
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
 }
 
 /* ============================================
@@ -535,7 +536,7 @@
 }
 
 .photo-file-input {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: white;
   padding: 0.6rem;
   border-radius: 4px;
@@ -612,6 +613,8 @@
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
   max-width: 450px;
   width: 90%;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   animation: slideUp 0.3s ease;
 }
 
@@ -627,7 +630,7 @@
 }
 
 .modal-content h2 {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   margin-top: 0;
   margin-bottom: 1rem;
   font-size: 1.3rem;
@@ -667,12 +670,12 @@
 }
 
 .modal-actions .btn-success {
-  background-color: #22c55e;
+  background-color: var(--color-primary-strong);
   color: white;
 }
 
 .modal-actions .btn-success:hover:not(:disabled) {
-  background-color: #16a34a;
+  background-color: var(--color-primary-dark);
 }
 
 /* ============================================
@@ -712,7 +715,7 @@
 
 .modal-close-btn:hover {
   background-color: var(--color-background);
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .success-header {
@@ -726,7 +729,7 @@
   justify-content: center;
   width: 70px;
   height: 70px;
-  background: linear-gradient(135deg, var(--color-success), var(--color-success-light));
+  background: linear-gradient(135deg, var(--color-success-text), var(--color-success));
   border-radius: 50%;
   font-size: 2.5rem;
   color: white;
@@ -744,7 +747,7 @@
 }
 
 .success-header h2 {
-  color: var(--color-success);
+  color: var(--color-success-text);
   font-size: 1.8rem;
   margin-top: 1rem;
   margin-bottom: 0.5rem;
@@ -777,7 +780,7 @@
 }
 
 .detail-item .value {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   font-weight: 700;
   font-size: 1rem;
   font-family: 'Monaco', 'Courier New', monospace;
@@ -828,7 +831,7 @@
 }
 
 .success-summary strong {
-  color: var(--color-success);
+  color: var(--color-success-text);
   font-weight: 700;
 }
 
@@ -863,14 +866,14 @@
 }
 
 .form-actions .btn-primary {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-strong);
   color: white;
 }
 
 .form-actions .btn-primary:hover:not(:disabled) {
   background-color: var(--color-primary-dark);
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 4px 12px rgba(26, 77, 38, 0.2);
 }
 
 .form-actions .btn-secondary {
@@ -885,12 +888,12 @@
 }
 
 .form-actions .btn-success {
-  background-color: var(--color-success);
+  background-color: var(--color-success-text);
   color: white;
 }
 
 .form-actions .btn-success:hover:not(:disabled) {
-  background-color: #16a34a;
+  background-color: var(--color-primary-dark);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(34, 197, 94, 0.3);
 }
@@ -966,3 +969,10 @@
     grid-template-columns: 1fr;
   }
 
+
+/* El input de la foto está oculto visualmente (.sr-only) pero es enfocable: el foco se ve en la zona de carga. */
+.photo-upload-container:has(#imagen:focus-visible) .photo-upload-placeholder {
+  outline: 2px solid var(--color-primary-strong);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}

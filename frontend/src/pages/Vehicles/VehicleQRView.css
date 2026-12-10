@@ -96,6 +96,8 @@
 
 .info-item {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
   justify-content: space-between;
   align-items: center;
   padding: 0.75rem;
@@ -109,7 +111,7 @@
 }
 
 .info-item .value {
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   font-weight: 500;
 }
 

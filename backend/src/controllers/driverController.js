@@ -1,6 +1,7 @@
 import { driverModel } from '../models/driverModel.js';
 import { cloudinaryService } from '../services/cloudinaryService.js';
 import { getDriverRatingWeekRange, getTodayDateString } from '../utils/driverRatingWeek.js';
+import { setFileHeaders } from '../utils/fileTypes.js';
 
 const DRIVER_DOCUMENT_TYPE_LABELS = {
   1: 'Licencia de conducir',
@@ -129,8 +130,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error listando conductores:', error);
       res.status(500).json({
-        message: 'Error al obtener conductores',
-        error: error.message
+        message: 'Error al obtener conductores'
       });
     }
   },
@@ -159,8 +159,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error obteniendo conductor:', error);
       res.status(500).json({
-        message: 'Error al obtener conductor',
-        error: error.message
+        message: 'Error al obtener conductor'
       });
     }
   },
@@ -201,8 +200,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error creando conductor:', error);
       res.status(500).json({
-        message: 'Error al crear conductor',
-        error: error.message
+        message: 'Error al crear conductor'
       });
     }
   },
@@ -252,8 +250,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error actualizando conductor:', error);
       res.status(500).json({
-        message: 'Error al actualizar conductor',
-        error: error.message
+        message: 'Error al actualizar conductor'
       });
     }
   },
@@ -282,8 +279,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error creando contacto de emergencia:', error);
       res.status(500).json({
-        message: 'Error al crear contacto de emergencia',
-        error: error.message
+        message: 'Error al crear contacto de emergencia'
       });
     }
   },
@@ -317,8 +313,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error actualizando contacto de emergencia:', error);
       res.status(500).json({
-        message: 'Error al actualizar contacto de emergencia',
-        error: error.message
+        message: 'Error al actualizar contacto de emergencia'
       });
     }
   },
@@ -338,8 +333,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando contacto de emergencia:', error);
       res.status(500).json({
-        message: 'Error al eliminar contacto de emergencia',
-        error: error.message
+        message: 'Error al eliminar contacto de emergencia'
       });
     }
   },
@@ -357,8 +351,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error obteniendo documento de conductor:', error);
       res.status(500).json({
-        message: 'Error al obtener documento',
-        error: error.message
+        message: 'Error al obtener documento'
       });
     }
   },
@@ -401,8 +394,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error creando documento de conductor:', error);
       res.status(500).json({
-        message: 'Error al crear documento',
-        error: error.message
+        message: 'Error al crear documento'
       });
     }
   },
@@ -446,8 +438,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error actualizando documento de conductor:', error);
       res.status(500).json({
-        message: 'Error al actualizar documento',
-        error: error.message
+        message: 'Error al actualizar documento'
       });
     }
   },
@@ -465,8 +456,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando documento de conductor:', error);
       res.status(500).json({
-        message: 'Error al eliminar documento',
-        error: error.message
+        message: 'Error al eliminar documento'
       });
     }
   },
@@ -488,8 +478,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando archivo de documento:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo',
-        error: error.message
+        message: 'Error al eliminar archivo'
       });
     }
   },
@@ -510,15 +499,12 @@ export const driverController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       console.error('Error descargando documento de conductor:', error);
       res.status(500).json({
-        message: 'Error al descargar documento',
-        error: error.message
+        message: 'Error al descargar documento'
       });
     }
   },
@@ -536,8 +522,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error obteniendo historial de conductor:', error);
       res.status(500).json({
-        message: 'Error al obtener historial',
-        error: error.message
+        message: 'Error al obtener historial'
       });
     }
   },
@@ -570,8 +555,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error creando historial de conductor:', error);
       res.status(500).json({
-        message: 'Error al crear historial',
-        error: error.message
+        message: 'Error al crear historial'
       });
     }
   },
@@ -604,8 +588,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error actualizando historial de conductor:', error);
       res.status(500).json({
-        message: 'Error al actualizar historial',
-        error: error.message
+        message: 'Error al actualizar historial'
       });
     }
   },
@@ -623,8 +606,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando historial de conductor:', error);
       res.status(500).json({
-        message: 'Error al eliminar historial',
-        error: error.message
+        message: 'Error al eliminar historial'
       });
     }
   },
@@ -646,8 +628,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando archivo de historial:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo',
-        error: error.message
+        message: 'Error al eliminar archivo'
       });
     }
   },
@@ -668,15 +649,12 @@ export const driverController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       console.error('Error descargando archivo de historial:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo',
-        error: error.message
+        message: 'Error al descargar archivo'
       });
     }
   },
@@ -694,8 +672,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error obteniendo rating de conductor:', error);
       res.status(500).json({
-        message: 'Error al obtener rating',
-        error: error.message
+        message: 'Error al obtener rating'
       });
     }
   },
@@ -746,8 +723,7 @@ export const driverController = {
         });
       }
       res.status(500).json({
-        message: 'Error al crear rating',
-        error: error.message
+        message: 'Error al crear rating'
       });
     }
   },
@@ -802,8 +778,7 @@ export const driverController = {
         });
       }
       res.status(500).json({
-        message: 'Error al actualizar rating',
-        error: error.message
+        message: 'Error al actualizar rating'
       });
     }
   },
@@ -821,8 +796,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando rating de conductor:', error);
       res.status(500).json({
-        message: 'Error al eliminar rating',
-        error: error.message
+        message: 'Error al eliminar rating'
       });
     }
   },
@@ -844,8 +818,7 @@ export const driverController = {
     } catch (error) {
       console.error('Error eliminando archivo de rating:', error);
       res.status(500).json({
-        message: 'Error al eliminar archivo',
-        error: error.message
+        message: 'Error al eliminar archivo'
       });
     }
   },
@@ -866,15 +839,12 @@ export const driverController = {
         ? selectedFile.archivo_data.length
         : selectedFile.tamano_bytes || 0;
 
-      res.setHeader('Content-Type', selectedFile.tipo_mime || 'application/octet-stream');
-      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-      res.setHeader('Content-Length', fileSize);
+      setFileHeaders(res, { mimeType: selectedFile.tipo_mime, fileName, size: fileSize, inline: false });
       return res.send(selectedFile.archivo_data);
     } catch (error) {
       console.error('Error descargando archivo de rating:', error);
       res.status(500).json({
-        message: 'Error al descargar archivo',
-        error: error.message
+        message: 'Error al descargar archivo'
       });
     }
   }

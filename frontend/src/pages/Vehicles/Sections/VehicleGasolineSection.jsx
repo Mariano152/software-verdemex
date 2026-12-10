@@ -325,7 +325,7 @@ export default function VehicleGasolineSection({
 
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: recordId ? 'Carga actualizada correctamente' : 'Carga registrada correctamente'
       });
       setTimeout(() => setNotification(null), 2500);
@@ -351,7 +351,7 @@ export default function VehicleGasolineSection({
       setSelectedRecord(null);
       setNotification({
         type: 'success',
-        title: 'Exito',
+        title: 'Éxito',
         message: 'Registro eliminado correctamente'
       });
       setTimeout(() => setNotification(null), 2500);
@@ -406,7 +406,7 @@ export default function VehicleGasolineSection({
           <button className='btn-back' onClick={onBack}>Volver</button>
           <div className='header-info'>
             <h2>Diesel</h2>
-            <p className='header-caption'>Registro de cargas, litros comprados y gasto del vehiculo</p>
+            <p className='header-caption'>Registro de cargas, litros comprados y gasto del vehículo</p>
           </div>
         </div>
         <div className='header-right'>
@@ -424,7 +424,7 @@ export default function VehicleGasolineSection({
 
         <div className='gasoline-summary-grid'>
           <div className='gasoline-summary-card'>
-            <span>Gasto total historico</span>
+            <span>Gasto total histórico</span>
             <strong>{formatCurrency(overallTotals.totalCost)}</strong>
           </div>
           <div className='gasoline-summary-card'>
@@ -499,7 +499,7 @@ export default function VehicleGasolineSection({
         <div className='maintenance-history-header'>
           <div>
             <h3>Historial de cargas</h3>
-            <p>Se muestran del mas reciente al mas antiguo considerando fecha y hora.</p>
+            <p>Se muestran del más reciente al más antiguo considerando fecha y hora.</p>
           </div>
           <button type='button' className='maintenance-add-btn' onClick={openNewRecordModal}>
             Agregar carga
@@ -556,7 +556,7 @@ export default function VehicleGasolineSection({
 
                   <div className='gasoline-record-grid'>
                     <div><span className='record-label'>Factura</span><strong>{record.factura || '-'}</strong></div>
-                    <div><span className='record-label'>Numero economico</span><strong>{record.numero_economico_snapshot || vehicle?.numero_economico || '-'}</strong></div>
+                    <div><span className='record-label'>Número económico</span><strong>{record.numero_economico_snapshot || vehicle?.numero_economico || '-'}</strong></div>
                     <div><span className='record-label'>Fecha</span><strong>{formatDate(record.fecha_carga)}</strong></div>
                     <div><span className='record-label'>Hora</span><strong>{formatTimeForInput(record.hora_carga) || '-'}</strong></div>
                     <div><span className='record-label'>Proveedor</span><strong>{record.proveedor || '-'}</strong></div>

@@ -1,0 +1,191 @@
+/* ChartFrame. En escritorio (>= 1024px) todos los envoltorios son transparentes: la gráfica se ve igual que sin él. */
+.chart-frame-pass { display: contents; }
+
+/* Móvil (< 1024px): gráfica completa escalada, con zoom dentro de la misma tarjeta. */
+.chart-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.chart-frame__viewport {
+  position: relative;
+  min-width: 0;
+}
+
+/* Vista completa: no hay contenedor desplazable; el dedo desplaza la página y el pellizco lo gestiona el componente. */
+.chart-canvas {
+  position: relative;
+  max-width: 100%;
+  overflow: clip;
+  border-radius: var(--radius-sm);
+  touch-action: pan-y;
+}
+
+/* Ampliada: ventana desplazable en ambos ejes. Sin overscroll-behavior, al llegar al borde el gesto sigue en la página. */
+.chart-frame.is-zoomed .chart-canvas {
+  overflow: auto;
+  touch-action: pan-x pan-y;
+  cursor: grab;
+  /* Sombra interior en lugar de borde: no cambia el ancho medido al ampliar. */
+  box-shadow: inset 0 0 0 1px var(--color-gray);
+  background: var(--color-surface-muted);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary-light) transparent;
+}
+
+.chart-frame.is-zoomed .chart-canvas.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.chart-canvas:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.chart-canvas__sizer {
+  position: relative;
+  overflow: hidden;
+}
+
+.chart-frame-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: content-box;
+  /* Margen para que el texto alineado al borde no se recorte al rasterizarse a escala reducida. */
+  padding: 0 6px;
+  transform-origin: 0 0;
+}
+
+/* Bordes difuminados mientras hay más gráfica a los lados. */
+.chart-frame__viewport::before,
+.chart-frame__viewport::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 1px;
+  bottom: 1px;
+  width: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.chart-frame__viewport::before {
+  left: 1px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: linear-gradient(90deg, var(--color-surface-muted), transparent);
+}
+
+.chart-frame__viewport::after {
+  right: 1px;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: linear-gradient(270deg, var(--color-surface-muted), transparent);
+}
+
+.chart-frame__viewport.fade-start::before,
+.chart-frame__viewport.fade-end::after { opacity: 1; }
+
+/* Indicador de posición: decorativo, no es un control táctil. */
+.chart-position {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-gray-light);
+  pointer-events: none;
+}
+
+.chart-position i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 12px;
+  border-radius: inherit;
+  background: var(--color-primary);
+}
+
+/* Fila de controles bajo la gráfica, alineada a la derecha. */
+.chart-frame__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.chart-frame__hint {
+  flex: 1 1 10rem;
+  margin: 0;
+  color: var(--color-text-light);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.chart-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.chart-frame__icon,
+.chart-frame__chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--color-gray);
+  border-radius: var(--radius-sm);
+  color: var(--color-primary-dark);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.chart-frame__icon { padding: 0; }
+.chart-frame__chip { padding: 0 var(--space-3); }
+
+.chart-frame__icon svg,
+.chart-frame__chip svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.chart-frame__icon:hover:not(:disabled),
+.chart-frame__chip:hover {
+  border-color: var(--color-primary-strong);
+  background: var(--color-surface-muted);
+}
+
+.chart-frame__icon:active:not(:disabled),
+.chart-frame__chip:active { transform: scale(0.97); }
+
+.chart-frame__icon:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.chart-frame__icon:focus-visible,
+.chart-frame__chip:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chart-frame__icon,
+  .chart-frame__chip,
+  .chart-frame__viewport::before,
+  .chart-frame__viewport::after { transition: none; }
+  .chart-frame__icon:active:not(:disabled),
+  .chart-frame__chip:active { transform: none; }
+}

@@ -104,7 +104,7 @@
 }
 
 .btn-save {
-  background: linear-gradient(135deg, var(--color-primary) 0%, #379723 100%);
+  background: linear-gradient(135deg, var(--color-primary-strong) 0%, var(--color-primary-dark) 100%);
 }
 
 .btn-cancel {
@@ -146,7 +146,7 @@
 
 .percentage-big {
   font-size: 32px;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .progress-bar {
@@ -295,7 +295,7 @@
 
 .oil-progress-card-top strong {
   font-size: 1.35rem;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
 }
 
 .oil-progress-bar {
@@ -388,7 +388,7 @@
 
 .maintenance-record-type {
   margin: 6px 0 0;
-  color: var(--color-primary);
+  color: var(--color-primary-strong);
   font-weight: 700;
 }
 
@@ -497,7 +497,7 @@
 }
 
 .state-btn-readonly.state-en_mantenimiento {
-  color: #f39c12;
+  color: var(--color-warning-text);
 }
 
 .element-row {
@@ -613,8 +613,8 @@
 
 .element-observation textarea:focus {
   outline: none;
-  border-color: rgba(67, 176, 42, 0.42);
-  box-shadow: 0 0 0 4px rgba(67, 176, 42, 0.12);
+  border-color: var(--color-primary-strong);
+  box-shadow: var(--focus-ring);
 }
 
 .observation-readonly {
