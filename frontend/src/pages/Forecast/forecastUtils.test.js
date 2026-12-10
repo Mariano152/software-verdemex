@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barScale, dateTimeLabel, dirtyEntries, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
-  progressTone, searchPool, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, gapText, weekWithoutCommitment
+  progressTone, searchPool, sortClientsByCurrentReal, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, gapText, weekWithoutCommitment
 } from './forecastUtils';
 
 describe('formato', () => {
@@ -119,6 +119,13 @@ describe('formato de montos y equipo', () => {
   it('ordena clientes por Real y sin asignación por forecast capturado', () => {
     const clients = [{ name: 'Cero', realMonth: 0, forecast: 20 }, { name: 'Mayor', realMonth: 900 }, { name: 'Medio', realMonth: 100 }];
     expect(sortClientsByReal(clients).map((c) => c.name)).toEqual(['Mayor', 'Medio', 'Cero']);
+    const current = [
+      { partnerId: 1, name: 'Mes', realMonth: 900, realWeek: 0 },
+      { partnerId: 2, name: 'Semana', realMonth: 100, realWeek: 500 },
+      { partnerId: 3, name: 'Sin venta', realMonth: 0, realWeek: 0 }
+    ];
+    expect(sortClientsByCurrentReal(current, 'forecast').map((c) => c.name)).toEqual(['Mes', 'Semana', 'Sin venta']);
+    expect(sortClientsByCurrentReal(current, 'whatif').map((c) => c.name)).toEqual(['Semana', 'Mes', 'Sin venta']);
     const pool = [
       { name: 'Nada', capturedBy: [] },
       { name: 'Dos capturas', capturedBy: [{ amount: 300 }, { amount: 200 }] },

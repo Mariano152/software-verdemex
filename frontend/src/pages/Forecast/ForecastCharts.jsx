@@ -46,27 +46,24 @@ function BarGroup({ values, scale }) {
   );
 }
 
-/** a) Vendedor: forecast vs real del mes (gráfica de bala: barra de meta y avance). */
+/** a) Comparación principal: forecast mensual, suma de what-if semanal y real comparable. */
 export function ForecastVsRealChart({ totals }) {
   const forecast = Number(totals.forecast) || 0;
+  const whatIf = Number(totals.whatIfMonth) || 0;
   const real = Number(totals.realMonthComparable) || 0;
-  const max = Math.max(forecast, real, 1);
-  const pct = (value) => `${Math.min(100, (value / max) * 100)}%`;
+  const scale = barScale([{ forecast, whatIf, real }], ['forecast', 'whatIf', 'real']);
   return (
-    <ChartCard id='fc-ch-bullet' title='Forecast vs real del mes'
-      help='La barra clara es tu forecast; la verde, lo facturado a esos mismos clientes.'
-      empty={forecast <= 0 ? 'Todavía no capturas forecast este mes. Cuando lo hagas, aquí verás tu avance.' : null}>
-      <ChartFrame title='Forecast vs real del mes' designWidth={380}>
-        <div className='fc-bullet' role='img' aria-label={`Forecast ${money(forecast)}, real ${money(real)}, ${pctLabel(totals.pctForecast)} del forecast`}>
-          <div className='fc-bullet__track'>
-            <span className='fc-bullet__target' style={{ width: pct(forecast) }} />
-            <span className='fc-bullet__real is-real' style={{ width: pct(real) }} />
-          </div>
-          <div className='fc-bullet__labels fc-num'>
-            <span><b>Real</b> {money(real)}</span>
-            <span><b>{pctLabel(totals.pctForecast)}</b> del forecast</span>
-            <span><b>Forecast</b> {money(forecast)}</span>
-          </div>
+    <ChartCard id='fc-ch-bullet' title='Forecast, what-if y real'
+      help='Compara el forecast mensual, la suma de los compromisos semanales del mes y lo facturado a clientes con forecast.'
+      legend={['forecast', 'whatIf', 'real']}
+      empty={forecast <= 0 && whatIf <= 0 && real <= 0 ? 'Todavía no hay forecast, compromisos ni facturación para comparar.' : null}>
+      <ChartFrame title='Forecast, what-if y real' designWidth={420}>
+        <div className='fc-bars fc-bars--comparison' role='img' aria-label={`Forecast ${money(forecast)}, what-if ${money(whatIf)}, real ${money(real)}`}>
+          <BarGroup scale={scale} values={[
+            { key: 'forecast', value: forecast },
+            { key: 'whatIf', value: whatIf },
+            { key: 'real', value: real, note: forecast > 0 ? `${pctLabel(totals.pctForecast)} del forecast` : null }
+          ]} />
         </div>
       </ChartFrame>
     </ChartCard>

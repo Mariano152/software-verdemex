@@ -196,6 +196,17 @@ export const sortClientsByReal = (clients = []) => [...clients].sort((a, b) => (
   || Number(a.partnerId) - Number(b.partnerId)
 ));
 
+/** En captura pone primero a los clientes que ya tienen venta real en el alcance activo. */
+export const sortClientsByCurrentReal = (clients = [], mode = 'forecast') => {
+  const field = mode === 'whatif' ? 'realWeek' : 'realMonth';
+  return [...clients].sort((a, b) => (
+    Number((Number(a[field]) || 0) === 0) - Number((Number(b[field]) || 0) === 0)
+    || (Number(b[field]) || 0) - (Number(a[field]) || 0)
+    || a.name.localeCompare(b.name, 'es')
+    || Number(a.partnerId) - Number(b.partnerId)
+  ));
+};
+
 /** En clientes sin asignación no hay Real atribuible; se usa la suma de forecasts capturados. */
 export const unassignedCapturedTotal = (client) => (client?.capturedBy || [])
   .reduce((total, capture) => total + (Number(capture.amount) || 0), 0);

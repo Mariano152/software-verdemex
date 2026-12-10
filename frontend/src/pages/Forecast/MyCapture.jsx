@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LuArrowDown, LuChevronDown, LuCircleCheck, LuLock, LuSave, LuSearch, LuUndo2, LuUsers } from 'react-icons/lu';
 import { ProgressBar, StatusPill } from './ForecastBits';
-import { amountPreview, dateTimeLabel, dirtyEntries, filterClients, formatAmountInput, isClientMissing, money, monthName, pctLabel, searchPool, settleDraft, weekLabel } from './forecastUtils';
+import { amountPreview, dateTimeLabel, dirtyEntries, filterClients, formatAmountInput, isClientMissing, money, monthName, pctLabel, searchPool, settleDraft, sortClientsByCurrentReal, weekLabel } from './forecastUtils';
 
 const MODES = {
   forecast: { field: 'forecast', has: 'hasForecast', label: 'Forecast del mes' },
@@ -22,6 +22,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   const [limit, setLimit] = useState(PAGE);
   const [poolKey, setPoolKey] = useState(0); // al cambiar, el bloque sin asignación se reinicia (sin búsqueda)
   const listRef = useRef(null);
+  const poolRef = useRef(null);
   const statusRef = useRef(null);
   const config = MODES[mode];
   const status = mode === 'forecast' ? mine.forecastStatus : mine.weekStatus;
@@ -37,7 +38,9 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   // Semana cerrada o futura: no se puede capturar, así que no se marcan faltantes ni se filtra por ellos (X2).
   const hideStatus = mode === 'whatif' && !editable;
   const activeFilter = hideStatus ? 'all' : filter;
-  const visible = useMemo(() => filterClients(clients, { filter: activeFilter, search, field: config.has }), [clients, activeFilter, search, config.has]);
+  const visible = useMemo(() => sortClientsByCurrentReal(
+    filterClients(clients, { filter: activeFilter, search, field: config.has }), mode
+  ), [clients, activeFilter, search, config.has, mode]);
   const counts = useMemo(() => ({
     missing: clients.filter((c) => isClientMissing(c, config.has)).length,
     done: clients.filter((c) => c[config.has]).length
@@ -122,6 +125,16 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
     });
   };
 
+  const goToUnassigned = () => {
+    const details = poolRef.current?.querySelector('details');
+    if (!details) return;
+    details.open = true;
+    window.requestAnimationFrame(() => {
+      details.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      details.querySelector('input[type="search"]')?.focus({ preventScroll: true });
+    });
+  };
+
   // G1: no hay notificaciones; se dice a quién avisar (solo nombres, los manda el servidor).
   const managersText = mine.managers?.length ? ` Pueden reabrirlo: ${mine.managers.join(', ')}.` : '';
   const closedText = isForecastClosedText(mode, status) + managersText;
@@ -192,6 +205,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
             <span className='sr-only'>Buscar cliente</span>
             <input id={searchId} type='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Buscar cliente' />
           </label>
+          {pool.length ? <button type='button' className='fc-btn fc-btn--ghost fc-unassigned-shortcut' onClick={goToUnassigned}><LuUsers aria-hidden='true' /> Sin asignar <b className='fc-num'>{pool.length}</b></button> : null}
         </div>
         <p ref={statusRef} tabIndex={-1} className={`fc-saved ${savedMsg ? 'is-visible' : ''}`} role='status' aria-live='polite'>{savedMsg}</p>
 
@@ -222,8 +236,10 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
       </section>
 
       {pool.length ? (
-        <UnassignedPool key={poolKey} pool={pool} mode={mode} drafts={modeDrafts} onDraft={onDraft} onSettle={onSettle}
-          readOnly={!editable || saving} invalid={invalid} monthLabel={monthLabel} />
+        <div ref={poolRef} className='fc-pool-anchor'>
+          <UnassignedPool key={poolKey} pool={pool} mode={mode} drafts={modeDrafts} onDraft={onDraft} onSettle={onSettle}
+            readOnly={!editable || saving} invalid={invalid} monthLabel={monthLabel} />
+        </div>
       ) : null}
 
       <div className={`fc-savebar ${changeCount ? 'is-visible' : ''}`} role='region' aria-label='Cambios sin guardar' hidden={!changeCount}>
