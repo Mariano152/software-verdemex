@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { LuChartColumn, LuPencilLine, LuRefreshCw, LuTriangleAlert, LuUser, LuUsers } from 'react-icons/lu';
 import { useAuth } from '../../hooks/useAuth';
+import useDesktopViewport from '../../hooks/useDesktopViewport';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import { NotificationModal } from '../../components/Notifications/NotificationModal';
@@ -17,6 +18,7 @@ import './ForecastDashboard.css';
 const mexicoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 export default function ForecastDashboard() {
+  useDesktopViewport();
   const { user } = useAuth();
   const confirm = useConfirmDialog();
   const today = mexicoToday();

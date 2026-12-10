@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import './SalesDashboard.css';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
+import useDesktopViewport from '../../hooks/useDesktopViewport';
 
 const STATE_LABELS = { draft: 'Cotización', sent: 'Enviada', sale: 'Orden de venta', done: 'Bloqueada', cancel: 'Cancelada' };
 const PAYMENT_LABELS = { paid: 'Pagado', not_paid: 'Sin pagar', partial: 'Pagado parcialmente', in_payment: 'En proceso de pago', reversed: 'Revertido', blocked: 'Bloqueado' };
@@ -65,6 +66,7 @@ function ClassificationCard({ tone, label, count, revenue, detail, currency }) {
 }
 
 export default function SalesDashboard() {
+  useDesktopViewport();
   const today = new Date();
   const [from, setFrom] = useState(`${today.getFullYear()}-01-01`);
   const [to, setTo] = useState(localIso(today));
