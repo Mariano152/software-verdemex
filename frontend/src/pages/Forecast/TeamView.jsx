@@ -3,7 +3,7 @@ import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTim
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
 import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
-import { SummaryBanner, SummaryKpis } from './ForecastSummary';
+import { BusinessUnitReportTable, ClientReportTable, SummaryBanner, SummaryKpis } from './ForecastSummary';
 import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
 
 const noForecast = (seller) => !(Number(seller.totals.forecast) > 0);
@@ -67,12 +67,15 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
       <SummaryKpis totals={totals} completeness={totals.completeness} who='equipo' />
       <p className='fc-report-method'><b>Comparables:</b> {money(totals.realMonthComparable)} reales de clientes con forecast · {pctLabel(totals.pctForecast)} del forecast comparable · {money(totals.realWithoutForecast)} vendido a clientes sin forecast.</p>
       <Definitions spans={data.spans} />
+      <BusinessUnitReportTable rows={team.businessUnits} totals={{ ...totals, clients: totals.completeness.total }} />
 
       {filtered ? (
         <SellerDetail key={filtered.sellerUserId} seller={filtered} onBack={() => onSelectSeller('')} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
       ) : (
         <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
       )}
+
+      {!filtered && team.clients?.length ? <ClientReportTable clients={team.clients} /> : null}
 
       {!filtered ? (
         <div className='fc-charts'>
@@ -137,15 +140,15 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
                 <td>{money(seller.totals.forecast)}</td>
                 <td>{money(seller.totals.realMonth)}</td>
                 <td className='fc-num'>{pctLabel(seller.totals.forecast > 0 ? (seller.totals.realMonth / seller.totals.forecast) * 100 : null)}</td>
-                <td>{money(seller.totals.whatIfMonth)}</td>
-                <td className='fc-num'>{pctLabel(seller.totals.forecast > 0 ? (seller.totals.whatIfMonth / seller.totals.forecast) * 100 : null)}</td>
+                <td>{money(seller.totals.latestWhatIf)}</td>
+                <td className='fc-num'>{pctLabel(seller.totals.forecast > 0 ? (seller.totals.latestWhatIf / seller.totals.forecast) * 100 : null)}</td>
                 <td className={`fc-num ${seller.totals.realMonth - seller.totals.forecast >= 0 ? 'is-good' : 'is-bad'}`}>{signedMoney(seller.totals.realMonth - seller.totals.forecast)}</td>
                 <td><CaptureBadge seller={seller} /></td>
                 {onOpenReopen ? <td className='fc-table__actions'><button type='button' className='fc-btn fc-btn--ghost fc-btn--sm' onClick={() => onOpenReopen({ sellerUserId: seller.sellerUserId })} aria-label={`Reabrir para ${seller.name}`}><LuLockOpen aria-hidden='true' /> Reabrir</button></td> : null}
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><th scope='row'>Total</th><td>{totals.clients}</td><td>{money(totals.forecast)}</td><td>{money(totals.real)}</td><td>{pctLabel(totals.forecast > 0 ? (totals.real / totals.forecast) * 100 : null)}</td><td>{money(totals.whatIf)}</td><td>{pctLabel(totals.forecast > 0 ? (totals.whatIf / totals.forecast) * 100 : null)}</td><td className={totals.real - totals.forecast >= 0 ? 'is-good' : 'is-bad'}>{signedMoney(totals.real - totals.forecast)}</td><td>—</td>{onOpenReopen ? <td /> : null}</tr></tfoot>
+          <tfoot><tr><th scope='row'>Total</th><td>{totals.clients}</td><td>{money(totals.forecast)}</td><td>{money(totals.real)}</td><td>{pctLabel(totals.forecast > 0 ? (totals.real / totals.forecast) * 100 : null)}</td><td>{money(sellers.reduce((sum, seller) => sum + (Number(seller.totals.latestWhatIf) || 0), 0))}</td><td>{pctLabel(totals.forecast > 0 ? (sellers.reduce((sum, seller) => sum + (Number(seller.totals.latestWhatIf) || 0), 0) / totals.forecast) * 100 : null)}</td><td className={totals.real - totals.forecast >= 0 ? 'is-good' : 'is-bad'}>{signedMoney(totals.real - totals.forecast)}</td><td>—</td>{onOpenReopen ? <td /> : null}</tr></tfoot>
         </table>
       </div>
 

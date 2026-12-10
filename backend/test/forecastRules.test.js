@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildSellerBlock, buildTeamTotals, canCaptureClient, compareTotals, computeUnassignedPool, forecastAccess,
+  BUSINESS_UNITS, buildSellerBlock, buildTeamTotals, canCaptureClient, canonicalBusinessUnit, compareTotals, computeUnassignedPool, forecastAccess,
   forecastEditState, isMonday, isUnlockActive, mergeSellerClientLinks, mexicoDate, mondayOf, monthBounds,
   listUnassignedClients, normalizeEntries, percent, pickActiveUnlock, resolveSellerScope, unlockExpiresAt, weekBounds,
   weekStartsInMonth, whatIfEditState
@@ -193,7 +193,45 @@ test('cliente sin asignación: varios vendedores pueden capturarlo y cada cantid
 
 // ---------- Tablero ----------
 const SELLER = { id: 1, first_name: 'Ana', last_name: 'López', odoo_user_id: 7, role: 'vendedor' };
-const inv = (seller, partner, untaxed, commercial) => ({ salesperson: { id: seller }, customer: { id: partner, name: `P${partner}` }, commercialPartner: commercial ? { id: commercial, name: `C${commercial}` } : null, untaxed });
+const inv = (seller, partner, untaxed, commercial, businessAmounts = {}) => ({ salesperson: { id: seller }, customer: { id: partner, name: `P${partner}` }, commercialPartner: commercial ? { id: commercial, name: `C${commercial}` } : null, untaxed, businessAmounts });
+
+test('canonicalBusinessUnit normaliza las cinco categorías de producto de Odoo', () => {
+  assert.deepEqual(BUSINESS_UNITS, ['Renta', 'Recolección', 'Disposición', 'Composta', 'Entrega']);
+  assert.equal(canonicalBusinessUnit('Servicios / Disposición final'), 'Disposición');
+  assert.equal(canonicalBusinessUnit('OPERACIÓN / Recoleccion urbana'), 'Recolección');
+  assert.equal(canonicalBusinessUnit('Renta de maquinaria / Retroexcavadora'), 'Renta');
+  assert.equal(canonicalBusinessUnit('Productos / Composta premium'), 'Composta');
+  assert.equal(canonicalBusinessUnit('Servicios / Flete local'), 'Entrega');
+  assert.equal(canonicalBusinessUnit('Otra categoría'), 'Sin clasificar');
+});
+
+test('buildSellerBlock agrega unidades reales y conserva último cambio semanal por cliente', () => {
+  const links = mergeSellerClientLinks([{ id: 10, name: 'Acme', salespersonId: 7 }], []);
+  const block = buildSellerBlock({
+    seller: SELLER, links,
+    forecasts: [{ seller_user_id: 1, odoo_partner_id: 10, amount: 1000, customer_name: 'Acme' }],
+    whatIfMonth: [
+      { seller_user_id: 1, odoo_partner_id: 10, amount: 300, week_start: '2026-12-07' },
+      { seller_user_id: 1, odoo_partner_id: 10, amount: 450, week_start: '2026-12-14' }
+    ],
+    invoicesMonth: [inv(7, 10, 800, null, { Disposición: 700, Composta: 100 })]
+  });
+  const client = block.clients[0];
+  assert.equal(client.businessUnit, 'Disposición', 'unidad dominante del actual clasificado');
+  assert.deepEqual(client.businessAmounts, { Disposición: 700, Composta: 100 });
+  assert.equal(client.sellerName, 'Ana López');
+  assert.equal(client.latestWhatIf, 450);
+  assert.equal(client.latestWhatIfWeek, '2026-12-14');
+  assert.equal(client.previousWhatIf, 300);
+  assert.equal(client.hasPreviousWhatIf, true);
+  assert.equal(client.whatIfChange, 150);
+  assert.equal(client.sellerUserId, 1);
+  const disposition = block.businessUnits.find((unit) => unit.name === 'Disposición');
+  const composta = block.businessUnits.find((unit) => unit.name === 'Composta');
+  assert.deepEqual({ clients: disposition.clients, forecast: disposition.forecast, actual: disposition.actual, whatIf: disposition.whatIf, delta: disposition.delta }, { clients: 1, forecast: 1000, actual: 700, whatIf: 450, delta: -300 });
+  assert.equal(composta.actual, 100, 'Actuales se asignan por línea aunque el cliente tenga otra unidad dominante');
+  assert.equal(composta.clients, 1, 'un cliente cuenta en cada unidad donde tuvo transacciones reales');
+});
 
 test('buildSellerBlock: avance n de m, faltantes primero, real por cliente comercial', () => {
   const links = mergeSellerClientLinks([{ id: 10, name: 'Acme', salespersonId: 7 }, { id: 11, name: 'Beta', salespersonId: 7 }, { id: 12, name: 'Zeta', salespersonId: 7 }], []);
@@ -253,12 +291,16 @@ test('buildSellerBlock sin clientes (vista de equipo) solo resume', () => {
 
 test('buildTeamTotals suma vendedores y cuenta los completos', () => {
   const links = mergeSellerClientLinks([{ id: 10, name: 'Acme', salespersonId: 7 }, { id: 20, name: 'B', salespersonId: 8 }], []);
-  const a = buildSellerBlock({ seller: SELLER, links, forecasts: [{ seller_user_id: 1, odoo_partner_id: 10, amount: 100 }], invoicesMonth: [inv(7, 10, 50)] });
-  const b = buildSellerBlock({ seller: { id: 2, odoo_user_id: 8 }, links, invoicesMonth: [inv(8, 20, 30)] });
+  const a = buildSellerBlock({ seller: SELLER, links, forecasts: [{ seller_user_id: 1, odoo_partner_id: 10, amount: 100 }], invoicesMonth: [inv(7, 10, 50, null, { Disposición: 50 })] });
+  const b = buildSellerBlock({ seller: { id: 2, first_name: 'Beto', odoo_user_id: 8 }, links, invoicesMonth: [inv(8, 20, 30, null, { Composta: 30 })] });
   const team = buildTeamTotals([a, b]);
   assert.equal(team.forecast, 100);
   assert.equal(team.realMonth, 80);
   assert.deepEqual(team.completeness, { captured: 1, total: 2, pct: 50, sellersComplete: 1, sellers: 2 });
+  assert.equal(team.clients.length, 2);
+  assert.equal(team.clients.find((client) => client.partnerId === 20).sellerName, 'Beto');
+  assert.equal(team.businessUnits.find((unit) => unit.name === 'Disposición').actual, 50);
+  assert.equal(team.businessUnits.find((unit) => unit.name === 'Composta').actual, 30);
 });
 
 test('percent y compareTotals', () => {

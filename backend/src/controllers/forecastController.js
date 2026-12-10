@@ -194,7 +194,7 @@ export const forecastController = {
       if (access.canViewTeam) {
         const single = scope.filtered;
         const blocks = team.map((seller) => ({
-          ...buildSellerBlock({ ...common, seller, includeClients: single }),
+          ...buildSellerBlock({ ...common, seller, includeClients: true }),
           activeUnlocks: {
             forecast: formatUnlock(pickActiveUnlock(forSeller(forecastUnlocks, seller.id), now)),
             weeks: forSeller(whatIfUnlocks, seller.id).map(formatUnlock)
@@ -202,8 +202,10 @@ export const forecastController = {
         }));
         // Clientes sin asignación (abiertos a todos), con quién capturó cada uno y posibles duplicados.
         const captures = await forecastModel.listPeriodCaptures(period?.id);
+        const teamTotals = buildTeamTotals(blocks);
         teamView = {
-          totals: buildTeamTotals(blocks), sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
+          totals: teamTotals, businessUnits: teamTotals.businessUnits, clients: teamTotals.clients,
+          sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
           unassignedClients: capList(listUnassignedClients(pool, captures), 300)
         };
       }

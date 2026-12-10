@@ -49,7 +49,7 @@ function BarGroup({ values, scale }) {
 /** a) Comparación principal: forecast mensual, suma de what-if semanal y real total. */
 export function ForecastVsRealChart({ totals }) {
   const forecast = Number(totals.forecast) || 0;
-  const whatIf = Number(totals.whatIfMonth) || 0;
+  const whatIf = Number(totals.latestWhatIf ?? totals.whatIfMonth) || 0;
   const real = Number(totals.realMonth) || 0;
   const max = Math.max(forecast, whatIf, real, 1);
   const columns = [
@@ -61,7 +61,7 @@ export function ForecastVsRealChart({ totals }) {
   const pctActual = forecast > 0 ? (real / forecast) * 100 : null;
   return (
     <ChartCard id='fc-ch-bullet' title='Comparativo general'
-      help='Forecast mensual, venta real total y suma de los compromisos semanales del mes.'
+      help='Forecast mensual, venta real total y último compromiso semanal capturado por cliente.'
       legend={['forecast', 'whatIf', 'real']}
       empty={forecast <= 0 && whatIf <= 0 && real <= 0 ? 'Todavía no hay forecast, compromisos ni facturación para comparar.' : null}>
       <ChartFrame title='Forecast, real y what-if' designWidth={620}>
@@ -88,21 +88,21 @@ export function ForecastVsRealChart({ totals }) {
 /** b) Vendedor: clientes principales, forecast vs what-if vs real (barras agrupadas horizontales). */
 export function TopClientsChart({ clients = [], limit = 8 }) {
   const top = sortClientsByReal(clients)
-    .filter((c) => c.forecast > 0 || c.realMonth > 0 || c.whatIfMonth > 0)
+    .filter((c) => c.forecast > 0 || c.realMonth > 0 || c.latestWhatIf > 0)
     .slice(0, limit);
-  const scale = barScale(top.map((c) => ({ forecast: c.forecast, whatIf: c.whatIfMonth, real: c.realMonth })), ['forecast', 'whatIf', 'real']);
+  const scale = barScale(top.map((c) => ({ forecast: c.forecast, whatIf: c.latestWhatIf, real: c.realMonth })), ['forecast', 'whatIf', 'real']);
   return (
     <ChartCard id='fc-ch-clients' title={top.length ? `Tus ${top.length} clientes principales` : 'Tus clientes principales'}
       help='Por cliente: lo que esperas vender (forecast), lo que te comprometiste (what-if) y lo facturado.'
       legend={['forecast', 'whatIf', 'real']}
       empty={top.length ? null : 'Aún no hay forecast ni facturas de tus clientes este mes.'}>
       <ChartFrame title='Clientes principales' designWidth={460}>
-        <div className='fc-bars' role='img' aria-label={top.map((c) => `${c.name}: forecast ${money(c.forecast)}, what-if ${money(c.whatIfMonth)}, real ${money(c.realMonth)}`).join('. ')}>
+        <div className='fc-bars' role='img' aria-label={top.map((c) => `${c.name}: forecast ${money(c.forecast)}, what-if ${money(c.latestWhatIf)}, real ${money(c.realMonth)}`).join('. ')}>
           {top.map((c) => (
             <div className='fc-bars__row' key={c.partnerId}>
               <span className='fc-bars__name'>{c.name}</span>
               <BarGroup scale={scale} values={[
-                { key: 'forecast', value: c.forecast }, { key: 'whatIf', value: c.whatIfMonth }, { key: 'real', value: c.realMonth }
+                { key: 'forecast', value: c.forecast }, { key: 'whatIf', value: c.latestWhatIf }, { key: 'real', value: c.realMonth }
               ]} />
             </div>
           ))}

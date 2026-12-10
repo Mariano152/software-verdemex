@@ -1,4 +1,4 @@
-import { MAX_INVOICE_MONTHS, inAnyRange, monthsCovering } from '../utils/forecastRules.js';
+import { MAX_INVOICE_MONTHS, canonicalBusinessUnit, inAnyRange, monthsCovering } from '../utils/forecastRules.js';
 
 const DEFAULT_URL = 'https://verdemex.somoslink.com.mx/odoo';
 const PAGE_SIZE = 1000;
@@ -252,7 +252,7 @@ export const odooService = {
         status: 400, code: 'TOO_MANY_MONTHS', publicMessage: 'El periodo pedido es demasiado amplio. Elige un mes y una semana cercanos.'
       });
     }
-    const results = await Promise.all(months.map((month) => this.getCustomerInvoices({ ...month, includeLines: false })));
+    const results = await Promise.all(months.map((month) => this.getCustomerInvoices({ ...month, includeLines: true })));
     return {
       orders: results.flatMap((result) => result.orders).filter((row) => inAnyRange(row.invoiceDate, ranges)),
       truncated: results.some((result) => result.truncated),
@@ -375,12 +375,14 @@ export const odooService = {
       if (includeLines && lineIds.length) {
       const rawLines = await searchReadAll('account.move.line', [['id', 'in', lineIds]], [
         'move_id', 'product_id', 'name', 'quantity', 'price_unit', 'discount',
-        'price_subtotal', 'price_total', 'display_type'
+        'price_subtotal', 'price_total', 'display_type', 'product_category_id'
       ]);
       lines = rawLines.filter((line) => line.display_type === 'product' || line.product_id).map((line) => ({
         id: line.id,
         orderId: relation(line.move_id)?.id,
         product: relation(line.product_id) || { id: `description-${line.id}`, name: line.name || 'Concepto sin producto' },
+        productCategory: relation(line.product_category_id),
+        businessUnit: canonicalBusinessUnit(relation(line.product_category_id)),
         quantity: number(line.quantity),
         delivered: 0,
         invoiced: number(line.quantity),
@@ -390,6 +392,13 @@ export const odooService = {
         tax: number(line.price_total) - number(line.price_subtotal),
         total: number(line.price_total)
       }));
+      const amountsByInvoice = new Map();
+      lines.forEach((line) => {
+        if (!amountsByInvoice.has(line.orderId)) amountsByInvoice.set(line.orderId, {});
+        const amounts = amountsByInvoice.get(line.orderId);
+        amounts[line.businessUnit] = number(amounts[line.businessUnit]) + number(line.subtotal);
+      });
+      orders.forEach((invoice) => { invoice.businessAmounts = amountsByInvoice.get(invoice.id) || {}; });
       }
 
       const result = {

@@ -27,6 +27,17 @@ export const weekLabel = (weekStart) => {
   return `${fmt(start, !sameMonth)} – ${fmt(end, true)}`.replace(/\./g, '');
 };
 
+/** Etiqueta ISO corta de semana (p. ej. S48), usada en el reporte ejecutivo. */
+export const isoWeekLabel = (iso) => {
+  if (!iso) return '—';
+  const date = new Date(`${String(iso).slice(0, 10)}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return '—';
+  const day = date.getUTCDay() || 7;
+  date.setUTCDate(date.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return `S${Math.ceil((((date - yearStart) / 86400000) + 1) / 7)}`;
+};
+
 /** "del 30 nov al 6 dic" a partir del lunes 'YYYY-MM-DD'. */
 export const weekRangeText = (weekStart) => {
   if (!weekStart) return '';
@@ -157,7 +168,7 @@ export const barScale = (rows = [], keys = ['forecast', 'whatIfMonth', 'realMont
 export const executiveMetrics = (totals = {}) => {
   const forecast = Number(totals.forecast) || 0;
   const actual = Number(totals.realMonth) || 0;
-  const whatIf = Number(totals.whatIfMonth) || 0;
+  const whatIf = Number(totals.latestWhatIf ?? totals.whatIfMonth) || 0;
   return {
     forecast,
     actual,

@@ -378,10 +378,12 @@ html:has(.fc), .page-content:has(.fc) { scroll-padding-top: 88px; }
 .fc-report-banner p { margin: 0; color: rgba(255,255,255,.82); font-size: var(--text-sm); }
 .fc-report-method { margin: 0; padding: 10px 14px; color: var(--color-text-light); background: var(--color-surface-muted); border-left: 3px solid var(--color-primary); font-size: var(--text-sm); }
 .fc-report-method b { color: var(--color-primary-dark); }
+.fc-report-warning { margin: 0; padding: 9px 12px; border-left: 3px solid var(--color-warning); color: var(--color-warning-text); background: var(--color-surface-muted); font-size: var(--text-sm); }
 .fc-report-table { display: grid; gap: var(--space-2); }
 .fc-report-table h3 { margin: 0; color: var(--color-primary-dark); }
 .fc-report-data tfoot > tr > * { padding: var(--space-3); border-top: 2px solid var(--color-primary-dark); color: var(--color-text); font-weight: 800; text-align: right; white-space: nowrap; }
 .fc-report-data tfoot th { text-align: left; }
+.fc-report-data--clients th[scope='row'] { min-width: 240px; }
 .fc-kpi--positive { border-top-color: var(--color-success); }
 .fc-kpi--positive > strong { color: var(--color-success-text); }
 .fc-kpi--negative { border-top-color: var(--color-danger); }

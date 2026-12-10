@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barScale, dateTimeLabel, dirtyEntries, executiveMetrics, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
-  progressTone, searchPool, sortClientsByCurrentReal, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, gapText, weekWithoutCommitment
+  progressTone, searchPool, sortClientsByCurrentReal, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, isoWeekLabel, gapText, weekWithoutCommitment
 } from './forecastUtils';
 
 describe('formato', () => {
@@ -27,6 +27,11 @@ describe('formato', () => {
   it('weekLabel cruza meses', () => {
     expect(weekLabel('2026-12-07')).toBe('7 – 13 dic');
     expect(weekLabel('2026-11-30')).toMatch(/^30 nov – 6 dic$/);
+  });
+  it('isoWeekLabel muestra la semana ISO', () => {
+    expect(isoWeekLabel('2026-11-23')).toBe('S48');
+    expect(isoWeekLabel('2026-12-28')).toBe('S53');
+    expect(isoWeekLabel(null)).toBe('—');
   });
   it('dateTimeLabel en hora de México', () => {
     expect(dateTimeLabel('2026-12-10T20:30:00Z')).toBe('10 dic, 2:30 p. m.');

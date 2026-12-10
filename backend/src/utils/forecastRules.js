@@ -3,6 +3,19 @@
 import { isSuperuser } from '../config/permissions.js';
 
 export const MEXICO_TZ = 'America/Mexico_City';
+export const BUSINESS_UNITS = ['Renta', 'Recolección', 'Disposición', 'Composta', 'Entrega'];
+export const UNCLASSIFIED_BUSINESS_UNIT = 'Sin clasificar';
+
+/** Convierte la ruta de categoría de producto de Odoo a las cinco unidades comerciales. */
+export const canonicalBusinessUnit = (value) => {
+  const text = String(value?.name ?? value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (text.includes('recoleccion')) return 'Recolección';
+  if (text.includes('renta de maquinaria')) return 'Renta';
+  if (text.includes('composta')) return 'Composta';
+  if (text.includes('flete')) return 'Entrega';
+  if (text.includes('disposicion')) return 'Disposición';
+  return UNCLASSIFIED_BUSINESS_UNIT;
+};
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -350,38 +363,65 @@ export const buildSellerBlock = ({
 }) => {
   const odooId = Number(seller.odoo_user_id);
   const sellerId = Number(seller.id);
+  const sellerName = `${seller.first_name || ''} ${seller.last_name || ''}`.trim() || seller.email || `Vendedor ${sellerId}`;
   const mine = (row) => Number(row.seller_user_id) === sellerId;
   const myInvoice = (invoice) => Number(invoice.salesperson?.id) === odooId;
   const linked = links?.get(odooId) || new Map();
   const clients = new Map();
+  const commitmentsByClient = new Map();
   const ensure = (partnerId, name, isLinked) => {
     const id = Number(partnerId);
     if (!clients.has(id)) {
       const link = linked.get(id);
       clients.set(id, {
-        partnerId: id, name: link?.name || name || `Cliente ${id}`, linked: Boolean(link) || isLinked,
+        partnerId: id, sellerUserId: sellerId, name: link?.name || name || `Cliente ${id}`, linked: Boolean(link) || isLinked,
+        sellerName,
         unassigned: !link && !isLinked && pool.has(id),
         assigned: Boolean(link?.assigned), invoicedBefore: Boolean(link?.invoiced),
-        forecast: 0, hasForecast: false, whatIfWeek: 0, hasWhatIfWeek: false, whatIfMonth: 0, realMonth: 0, realWhatIf: 0, realWeek: 0
+        forecast: 0, hasForecast: false, whatIfWeek: 0, hasWhatIfWeek: false, whatIfMonth: 0, realMonth: 0, realWhatIf: 0, realWeek: 0,
+        businessUnit: UNCLASSIFIED_BUSINESS_UNIT, businessAmounts: {}
       });
     }
     return clients.get(id);
   };
   linked.forEach((link) => ensure(link.id, link.name, true));
   forecasts.filter(mine).forEach((row) => { const c = ensure(row.odoo_partner_id, row.customer_name, false); c.forecast = Number(row.amount) || 0; c.hasForecast = true; });
-  whatIfMonth.filter(mine).forEach((row) => { ensure(row.odoo_partner_id, row.customer_name, false).whatIfMonth += Number(row.amount) || 0; });
+  whatIfMonth.filter(mine).forEach((row) => {
+    const id = Number(row.odoo_partner_id);
+    ensure(id, row.customer_name, false).whatIfMonth += Number(row.amount) || 0;
+    if (!commitmentsByClient.has(id)) commitmentsByClient.set(id, []);
+    commitmentsByClient.get(id).push({ weekStart: String(row.week_start).slice(0, 10), amount: Number(row.amount) || 0 });
+  });
   whatIfWeek.filter(mine).forEach((row) => { const c = ensure(row.odoo_partner_id, row.customer_name, false); c.whatIfWeek = Number(row.amount) || 0; c.hasWhatIfWeek = true; });
   // Una factura del vendedor vincula al cliente por definición (aunque la caché de vínculos aún no lo tenga).
-  invoicesMonth.filter(myInvoice).forEach((invoice) => { const id = invoiceClientId(invoice); if (id) ensure(id, invoiceClientName(invoice), true).realMonth += Number(invoice.untaxed) || 0; });
+  invoicesMonth.filter(myInvoice).forEach((invoice) => {
+    const id = invoiceClientId(invoice);
+    if (!id) return;
+    const client = ensure(id, invoiceClientName(invoice), true);
+    client.realMonth += Number(invoice.untaxed) || 0;
+    Object.entries(invoice.businessAmounts || {}).forEach(([unit, amount]) => {
+      const canonical = canonicalBusinessUnit(unit);
+      client.businessAmounts[canonical] = (Number(client.businessAmounts[canonical]) || 0) + (Number(amount) || 0);
+    });
+  });
   invoicesWeek.filter(myInvoice).forEach((invoice) => { const id = invoiceClientId(invoice); if (id) ensure(id, invoiceClientName(invoice), true).realWeek += Number(invoice.untaxed) || 0; });
   (invoicesWhatIf || invoicesMonth).filter(myInvoice).forEach((invoice) => { const id = invoiceClientId(invoice); if (id) ensure(id, invoiceClientName(invoice), true).realWhatIf += Number(invoice.untaxed) || 0; });
 
-  const rows = [...clients.values()].map((client) => ({
-    ...client,
+  const rows = [...clients.values()].map((client) => {
+    const commitments = [...(commitmentsByClient.get(client.partnerId) || [])].sort((a, b) => b.weekStart.localeCompare(a.weekStart));
+    const classified = BUSINESS_UNITS.map((unit, index) => ({ unit, index, amount: Number(client.businessAmounts[unit]) || 0 }))
+      .sort((a, b) => b.amount - a.amount || a.index - b.index);
+    const businessUnit = classified[0]?.amount > 0 ? classified[0].unit : UNCLASSIFIED_BUSINESS_UNIT;
+    return {
+    ...client, businessUnit,
     forecast: round2(client.forecast), whatIfMonth: round2(client.whatIfMonth), whatIfWeek: round2(client.whatIfWeek),
     realMonth: round2(client.realMonth), realWhatIf: round2(client.realWhatIf), realWeek: round2(client.realWeek),
+    businessAmounts: Object.fromEntries(Object.entries(client.businessAmounts).map(([unit, amount]) => [unit, round2(amount)])),
+    latestWhatIf: round2(commitments[0]?.amount || 0), latestWhatIfWeek: commitments[0]?.weekStart || null,
+    previousWhatIf: round2(commitments[1]?.amount || 0), hasPreviousWhatIf: commitments.length > 1,
+    whatIfChange: commitments.length > 1 ? round2(commitments[0].amount - commitments[1].amount) : null,
     pctForecast: percent(client.realMonth, client.forecast), pctWeek: percent(client.realWeek, client.whatIfWeek)
-  })).sort((a, b) => Number(a.hasForecast) - Number(b.hasForecast) || a.name.localeCompare(b.name, 'es'));
+  }; }).sort((a, b) => Number(a.hasForecast) - Number(b.hasForecast) || a.name.localeCompare(b.name, 'es'));
   // Avance n de m: clientes vinculados + cualquier cliente que el vendedor ya capturó (p. ej. uno sin asignación).
   // Los clientes sin asignación que el vendedor no ha capturado no cuentan.
   const hasOwnEntry = (row) => row.hasForecast || row.hasWhatIfWeek || row.whatIfMonth > 0;
@@ -393,6 +433,7 @@ export const buildSellerBlock = ({
     realMonthComparable: sumBy(rows.filter((row) => row.hasForecast), 'realMonth'),
     realWeekCommitted: sumBy(rows.filter((row) => row.hasWhatIfWeek), 'realWeek')
   });
+  totals.latestWhatIf = round2(sumBy(rows, 'latestWhatIf'));
   // 3) Serie por semana del mes (gráfica): compromiso vs facturado a esos mismos clientes en esa semana.
   const weeks = monthWeeks.map((weekStart) => {
     const commitments = whatIfMonth.filter((row) => mine(row) && String(row.week_start).slice(0, 10) === weekStart);
@@ -403,13 +444,32 @@ export const buildSellerBlock = ({
       .reduce((t, invoice) => t + (Number(invoice.untaxed) || 0), 0);
     return { weekStart, whatIf: round2(sumBy(commitments, 'amount')), real: round2(real), realCommitted: round2(realCommitted) };
   });
+  const businessUnits = [...BUSINESS_UNITS, UNCLASSIFIED_BUSINESS_UNIT].map((name) => {
+    const unitRows = rows.filter((row) => row.businessUnit === name);
+    const clientRows = rows.filter((row) => {
+      const amountInUnit = Number(row.businessAmounts?.[name]) || 0;
+      const hasAnyActualUnit = Object.values(row.businessAmounts || {}).some((amount) => (Number(amount) || 0) !== 0);
+      return amountInUnit !== 0 || (!hasAnyActualUnit && row.businessUnit === name);
+    });
+    return {
+      name,
+      clients: clientRows.length,
+      forecast: round2(sumBy(unitRows, 'forecast')),
+      actual: round2(rows.reduce((total, row) => total + (Number(row.businessAmounts?.[name]) || 0), 0)),
+      whatIf: round2(sumBy(unitRows, 'latestWhatIf'))
+    };
+  }).map((unit) => ({
+    ...unit,
+    pctActual: percent(unit.actual, unit.forecast), pctWhatIf: percent(unit.whatIf, unit.forecast), delta: round2(unit.actual - unit.forecast)
+  }));
   return {
     sellerUserId: sellerId,
     odooUserId: odooId,
-    name: `${seller.first_name || ''} ${seller.last_name || ''}`.trim() || seller.email || `Vendedor ${sellerId}`,
+    name: sellerName,
     role: seller.role,
     totals,
     weeks,
+    businessUnits,
     completeness: {
       captured: linkedRows.length - missing.length,
       total: linkedRows.length,
@@ -437,6 +497,7 @@ export const buildTeamTotals = (blocks) => {
     realWeek: blocks.reduce((t, b) => t + b.totals.realWeek, 0),
     realWeekCommitted: blocks.reduce((t, b) => t + b.totals.realWeekCommitted, 0)
   });
+  totals.latestWhatIf = round2(blocks.reduce((sum, block) => sum + (Number(block.totals.latestWhatIf) || 0), 0));
   const weeks = (blocks[0]?.weeks || []).map((week, index) => ({
     weekStart: week.weekStart,
     whatIf: round2(blocks.reduce((t, b) => t + (b.weeks?.[index]?.whatIf || 0), 0)),
@@ -445,7 +506,21 @@ export const buildTeamTotals = (blocks) => {
   }));
   const captured = blocks.reduce((t, b) => t + b.completeness.captured, 0);
   const total = blocks.reduce((t, b) => t + b.completeness.total, 0);
-  return { ...totals, weeks, completeness: { captured, total, pct: percent(captured, total), sellersComplete: blocks.filter((b) => b.completeness.total > 0 && b.missingCount === 0).length, sellers: blocks.length } };
+  const businessUnits = [...BUSINESS_UNITS, UNCLASSIFIED_BUSINESS_UNIT].map((name) => {
+    const units = blocks.map((block) => block.businessUnits?.find((unit) => unit.name === name)).filter(Boolean);
+    const forecast = round2(sumBy(units, 'forecast'));
+    const actual = round2(sumBy(units, 'actual'));
+    const whatIf = round2(sumBy(units, 'whatIf'));
+    return {
+      name, clients: units.reduce((sum, unit) => sum + (Number(unit.clients) || 0), 0), forecast, actual, whatIf,
+      pctActual: percent(actual, forecast), pctWhatIf: percent(whatIf, forecast), delta: round2(actual - forecast)
+    };
+  });
+  const clients = blocks.flatMap((block) => block.clients || []);
+  return {
+    ...totals, weeks, businessUnits, clients,
+    completeness: { captured, total, pct: percent(captured, total), sellersComplete: blocks.filter((b) => b.completeness.total > 0 && b.missingCount === 0).length, sellers: blocks.length }
+  };
 };
 
 // ---------- Validación de capturas ----------
