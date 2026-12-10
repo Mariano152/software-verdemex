@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  barScale, dateTimeLabel, dirtyEntries, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
+  barScale, dateTimeLabel, dirtyEntries, executiveMetrics, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
   progressTone, searchPool, sortClientsByCurrentReal, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, gapText, weekWithoutCommitment
 } from './forecastUtils';
 
 describe('formato', () => {
+  it('reporte ejecutivo usa Actuales brutos y no el Real comparable', () => {
+    expect(executiveMetrics({ forecast: 100, realMonth: 150, realMonthComparable: 60, whatIfMonth: 200 })).toEqual({
+      forecast: 100, actual: 150, whatIf: 200, delta: 50, pctActual: 150, pctWhatIf: 200
+    });
+    expect(executiveMetrics({ forecast: 0, realMonth: 25, whatIfMonth: 10 })).toEqual({
+      forecast: 0, actual: 25, whatIf: 10, delta: 25, pctActual: null, pctWhatIf: null
+    });
+  });
   it('money usa MXN es-MX sin decimales', () => {
     expect(money(1234567.8)).toMatch(/1,234,568/);
     expect(money('x')).toMatch(/0/);

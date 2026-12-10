@@ -46,11 +46,11 @@ function BarGroup({ values, scale }) {
   );
 }
 
-/** a) Comparación principal: forecast mensual, suma de what-if semanal y real comparable. */
+/** a) Comparación principal: forecast mensual, suma de what-if semanal y real total. */
 export function ForecastVsRealChart({ totals }) {
   const forecast = Number(totals.forecast) || 0;
   const whatIf = Number(totals.whatIfMonth) || 0;
-  const real = Number(totals.realMonthComparable) || 0;
+  const real = Number(totals.realMonth) || 0;
   const max = Math.max(forecast, whatIf, real, 1);
   const columns = [
     { key: 'forecast', label: 'Forecast', value: forecast },
@@ -58,9 +58,10 @@ export function ForecastVsRealChart({ totals }) {
     { key: 'whatIf', label: 'What-if', value: whatIf }
   ];
   const delta = real - forecast;
+  const pctActual = forecast > 0 ? (real / forecast) * 100 : null;
   return (
     <ChartCard id='fc-ch-bullet' title='Comparativo general'
-      help='Forecast mensual, venta real comparable y suma de los compromisos semanales del mes.'
+      help='Forecast mensual, venta real total y suma de los compromisos semanales del mes.'
       legend={['forecast', 'whatIf', 'real']}
       empty={forecast <= 0 && whatIf <= 0 && real <= 0 ? 'Todavía no hay forecast, compromisos ni facturación para comparar.' : null}>
       <ChartFrame title='Forecast, real y what-if' designWidth={620}>
@@ -76,7 +77,7 @@ export function ForecastVsRealChart({ totals }) {
           </div>
           <div className={`fc-comparison__delta ${delta >= 0 ? 'is-good' : 'is-bad'}`}>
             <span>Delta real − forecast</span><strong className='fc-num'>{signedMoney(delta)}</strong>
-            <small>{forecast > 0 ? `${pctLabel(totals.pctForecast)} de avance` : 'Sin forecast capturado'}</small>
+            <small>{pctActual !== null ? `${pctLabel(pctActual)} de avance` : 'Sin forecast capturado'}</small>
           </div>
         </div>
       </ChartFrame>

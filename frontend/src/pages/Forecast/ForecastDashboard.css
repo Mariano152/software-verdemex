@@ -376,6 +376,16 @@ html:has(.fc), .page-content:has(.fc) { scroll-padding-top: 88px; }
 .fc-report-banner span { font-size: var(--text-xs); font-weight: 700; letter-spacing: .14em; }
 .fc-report-banner h2 { margin: 0; color: inherit; font-size: 1.65rem; font-weight: 600; }
 .fc-report-banner p { margin: 0; color: rgba(255,255,255,.82); font-size: var(--text-sm); }
+.fc-report-method { margin: 0; padding: 10px 14px; color: var(--color-text-light); background: var(--color-surface-muted); border-left: 3px solid var(--color-primary); font-size: var(--text-sm); }
+.fc-report-method b { color: var(--color-primary-dark); }
+.fc-report-table { display: grid; gap: var(--space-2); }
+.fc-report-table h3 { margin: 0; color: var(--color-primary-dark); }
+.fc-report-data tfoot > tr > * { padding: var(--space-3); border-top: 2px solid var(--color-primary-dark); color: var(--color-text); font-weight: 800; text-align: right; white-space: nowrap; }
+.fc-report-data tfoot th { text-align: left; }
+.fc-kpi--positive { border-top-color: var(--color-success); }
+.fc-kpi--positive > strong { color: var(--color-success-text); }
+.fc-kpi--negative { border-top-color: var(--color-danger); }
+.fc-kpi--negative > strong { color: var(--color-danger-text); }
 .fc-kpis--summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .fc-kpis--summary .fc-kpi { padding: var(--space-3); }
 .fc-kpis--summary .fc-kpi > strong { font-size: 1.15rem; }
@@ -417,7 +427,7 @@ html:has(.fc), .page-content:has(.fc) { scroll-padding-top: 88px; }
 }
 @media (min-width: 1024px) {
   .fc-kpis--summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .fc-team .fc-kpis--summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fc-team .fc-kpis--summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .fc-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* 3 gráficas: la primera a todo lo ancho y las otras dos lado a lado. */
   .fc-charts > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }

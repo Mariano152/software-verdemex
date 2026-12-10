@@ -3,7 +3,7 @@ import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTim
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
 import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
-import { GapLine, SummaryBanner, SummaryKpis } from './ForecastSummary';
+import { SummaryBanner, SummaryKpis } from './ForecastSummary';
 import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
 
 const noForecast = (seller) => !(Number(seller.totals.forecast) > 0);
@@ -24,7 +24,7 @@ function CaptureBadge({ seller }) {
  * captura propia), gráficas, controles del mes, avance por vendedor y detalle por cliente.
  */
 export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, busy }) {
-  const { team, period, viewer, week } = data;
+  const { team, period, viewer } = data;
   const totals = team.totals;
   const filtered = team.filteredSellerId ? team.sellers[0] : null;
   const ordered = useMemo(() => sortSellers(team.sellers, 'real'), [team.sellers]);
@@ -64,24 +64,15 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
           {viewer.canManage ? <a className='fc-jump' href='#fc-manage-title' onClick={jumpToManage}><LuLock aria-hidden='true' /> Control del mes</a> : null}
         </span>
       </div>
-      <SummaryKpis totals={totals} completeness={totals.completeness} week={week} who='equipo' extra={(
-        <>
-          <article className='fc-kpi fc-kpi--progress'>
-            <span>What-if del mes</span>
-            <strong className='fc-num'>{money(totals.whatIfMonth)}</strong>
-            <ProgressBar value={totals.pctWhatIf} label='Porcentaje del compromiso del mes' />
-            {totals.whatIfMonth > 0 ? <GapLine gap={totals.gapWhatIf} goal='compromiso' /> : null}
-            <small>Real ÷ what-if, solo de clientes con compromiso ({pctLabel(totals.pctWhatIf)}).</small>
-          </article>
-          <article className='fc-kpi fc-kpi--progress'>
-            <span>Captura del forecast</span>
-            <strong className='fc-num'>{totals.completeness.captured}/{totals.completeness.total}</strong>
-            <ProgressBar value={totals.completeness.pct} label='Clientes con forecast capturado' tone={totals.completeness.pct >= 100 ? 'good' : 'mid'} />
-            <small>{totals.completeness.sellersComplete} de {totals.completeness.sellers} vendedores completos.</small>
-          </article>
-        </>
-      )} />
+      <SummaryKpis totals={totals} completeness={totals.completeness} who='equipo' />
+      <p className='fc-report-method'><b>Comparables:</b> {money(totals.realMonthComparable)} reales de clientes con forecast · {pctLabel(totals.pctForecast)} del forecast comparable · {money(totals.realWithoutForecast)} vendido a clientes sin forecast.</p>
       <Definitions spans={data.spans} />
+
+      {filtered ? (
+        <SellerDetail key={filtered.sellerUserId} seller={filtered} onBack={() => onSelectSeller('')} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
+      ) : (
+        <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
+      )}
 
       {!filtered ? (
         <div className='fc-charts'>
@@ -93,12 +84,6 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
 
       {viewer.canManage ? <ManagePanel data={data} onToggleLock={onToggleLock} onOpenReopen={onOpenReopen} onRevoke={onRevoke} busy={busy} /> : null}
 
-      {filtered ? (
-        <SellerDetail key={filtered.sellerUserId} seller={filtered} onBack={() => onSelectSeller('')} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
-      ) : (
-        <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
-      )}
-
       {team.unassignedClients ? <UnassignedClients summary={team.unassignedClients} /> : null}
     </div>
   );
@@ -108,9 +93,15 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
   const [sort, setSort] = useState('real');
   const sortId = useId();
   const ordered = useMemo(() => sortSellers(sellers, sort), [sellers, sort]);
+  const totals = useMemo(() => sellers.reduce((sum, seller) => ({
+    clients: sum.clients + (Number(seller.completeness.total) || 0),
+    forecast: sum.forecast + (Number(seller.totals.forecast) || 0),
+    real: sum.real + (Number(seller.totals.realMonth) || 0),
+    whatIf: sum.whatIf + (Number(seller.totals.whatIfMonth) || 0)
+  }), { clients: 0, forecast: 0, real: 0, whatIf: 0 }), [sellers]);
   const pendingLine = incompleteLine(sellers);
   // P3: plegado por omisión (botón de divulgación real); el resumen ya dice cuántos faltan.
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const bodyId = `${sortId}-body`;
   return (
     <section id='fc-sellers' className={`fc-card fc-disclosure ${open ? 'is-open' : ''}`} aria-labelledby={`${sortId}-title`}>
@@ -137,23 +128,24 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
 
       <div className='fc-table-wrap fc-only-xl table-scroll' role='region' aria-label='Tabla de avance por vendedor' tabIndex={0}>
         <table className='fc-table fc-table--sellers'>
-          <thead><tr><th scope='col'>Vendedor</th><th scope='col'>Capturados</th><th scope='col'>Forecast</th><th scope='col'>What-if</th><th scope='col'>Real Odoo</th><th scope='col'>Delta real − forecast</th><th scope='col'>% comparable del forecast</th><th scope='col'>% comparable del compromiso</th><th scope='col'>Estado</th>{onOpenReopen ? <th scope='col'><span className='sr-only'>Reabrir</span></th> : null}</tr></thead>
+          <thead><tr><th scope='col'>Vendedor</th><th scope='col'>Clientes</th><th scope='col'>FCST</th><th scope='col'>Actuales</th><th scope='col'>% avance</th><th scope='col'>What-if</th><th scope='col'>What-if % del FCST</th><th scope='col'>Delta</th><th scope='col'>Estado</th>{onOpenReopen ? <th scope='col'><span className='sr-only'>Reabrir</span></th> : null}</tr></thead>
           <tbody>
             {ordered.map((seller) => (
               <tr key={seller.sellerUserId} className={seller.missingCount ? 'is-missing' : ''}>
                 <th scope='row'><button type='button' className='fc-link-btn fc-name-link' onClick={() => onSelectSeller(String(seller.sellerUserId))} aria-label={`Ver clientes de ${seller.name}`}>{seller.name}</button>{seller.role === 'admin' ? <em className='fc-tag'>Admin</em> : null}</th>
-                <td className='fc-num'>{seller.completeness.captured}/{seller.completeness.total}</td>
+                <td className='fc-num'>{seller.completeness.total}</td>
                 <td>{money(seller.totals.forecast)}</td>
-                <td>{money(seller.totals.whatIfMonth)}</td>
                 <td>{money(seller.totals.realMonth)}</td>
+                <td className='fc-num'>{pctLabel(seller.totals.forecast > 0 ? (seller.totals.realMonth / seller.totals.forecast) * 100 : null)}</td>
+                <td>{money(seller.totals.whatIfMonth)}</td>
+                <td className='fc-num'>{pctLabel(seller.totals.forecast > 0 ? (seller.totals.whatIfMonth / seller.totals.forecast) * 100 : null)}</td>
                 <td className={`fc-num ${seller.totals.realMonth - seller.totals.forecast >= 0 ? 'is-good' : 'is-bad'}`}>{signedMoney(seller.totals.realMonth - seller.totals.forecast)}</td>
-                <td className='fc-num'>{pctLabel(seller.totals.pctForecast)}</td>
-                <td className='fc-num'>{pctLabel(seller.totals.pctWhatIf)}</td>
                 <td><CaptureBadge seller={seller} /></td>
                 {onOpenReopen ? <td className='fc-table__actions'><button type='button' className='fc-btn fc-btn--ghost fc-btn--sm' onClick={() => onOpenReopen({ sellerUserId: seller.sellerUserId })} aria-label={`Reabrir para ${seller.name}`}><LuLockOpen aria-hidden='true' /> Reabrir</button></td> : null}
               </tr>
             ))}
           </tbody>
+          <tfoot><tr><th scope='row'>Total</th><td>{totals.clients}</td><td>{money(totals.forecast)}</td><td>{money(totals.real)}</td><td>{pctLabel(totals.forecast > 0 ? (totals.real / totals.forecast) * 100 : null)}</td><td>{money(totals.whatIf)}</td><td>{pctLabel(totals.forecast > 0 ? (totals.whatIf / totals.forecast) * 100 : null)}</td><td className={totals.real - totals.forecast >= 0 ? 'is-good' : 'is-bad'}>{signedMoney(totals.real - totals.forecast)}</td><td>—</td>{onOpenReopen ? <td /> : null}</tr></tfoot>
         </table>
       </div>
 

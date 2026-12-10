@@ -153,6 +153,21 @@ export const barScale = (rows = [], keys = ['forecast', 'whatIfMonth', 'realMont
   return (value) => (max > 0 ? Math.max(0, Math.min(100, ((Number(value) || 0) / max) * 100)) : 0);
 };
 
+/** Cifras brutas del reporte ejecutivo; no mezcla el Real total con el Real comparable. */
+export const executiveMetrics = (totals = {}) => {
+  const forecast = Number(totals.forecast) || 0;
+  const actual = Number(totals.realMonth) || 0;
+  const whatIf = Number(totals.whatIfMonth) || 0;
+  return {
+    forecast,
+    actual,
+    whatIf,
+    delta: actual - forecast,
+    pctActual: forecast > 0 ? (actual / forecast) * 100 : null,
+    pctWhatIf: forecast > 0 ? (whatIf / forecast) * 100 : null
+  };
+};
+
 export const DURATION_OPTIONS = [
   { value: '2h', label: '2 horas' },
   { value: '24h', label: '24 horas' },
