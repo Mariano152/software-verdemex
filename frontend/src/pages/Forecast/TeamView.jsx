@@ -1,10 +1,10 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTimer, LuUsers, LuX } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
 import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
 import { GapLine, SummaryKpis } from './ForecastSummary';
-import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, sortSellers, weekLabel } from './forecastUtils';
+import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
 
 const noForecast = (seller) => !(Number(seller.totals.forecast) > 0);
 const PAGE = 50;
@@ -27,7 +27,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
   const { team, period, viewer, week } = data;
   const totals = team.totals;
   const filtered = team.filteredSellerId ? team.sellers[0] : null;
-  const ordered = useMemo(() => sortSellers(team.sellers, 'completeness'), [team.sellers]);
+  const ordered = useMemo(() => sortSellers(team.sellers, 'real'), [team.sellers]);
   // P3: «Control del mes» va después de KPIs y gráficas; este atajo lo deja a un toque.
   const jumpToManage = (event) => {
     const target = document.getElementById('fc-manage-title');
@@ -36,11 +36,32 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
     target.scrollIntoView({ block: 'start' });
     target.focus({ preventScroll: true });
   };
+  const jumpToUnassigned = (event) => {
+    const target = document.getElementById('fc-unassigned');
+    if (!target) return;
+    event.preventDefault();
+    target.open = true;
+    target.scrollIntoView({ block: 'start' });
+    target.querySelector('summary')?.focus({ preventScroll: true });
+  };
+  const jumpToSellers = (event) => {
+    const target = document.getElementById('fc-sellers');
+    if (!target) return;
+    event.preventDefault();
+    const button = target.querySelector('.fc-disclosure__btn');
+    if (button?.getAttribute('aria-expanded') === 'false') button.click();
+    target.scrollIntoView({ block: 'start' });
+    button?.focus({ preventScroll: true });
+  };
   return (
     <div className='fc-team'>
       <div className='fc-scope-row'>
         <p className='fc-scope-note'>{filtered ? `Números de ${filtered.name}` : `Totales del equipo (${totals.completeness.sellers} vendedores)`} · {monthName(period.month)} {period.year}</p>
-        {viewer.canManage ? <a className='fc-jump' href='#fc-manage-title' onClick={jumpToManage}><LuLock aria-hidden='true' /> Control del mes</a> : null}
+        <span className='fc-scope-actions'>
+          {!filtered ? <a className='fc-jump' href='#fc-sellers' onClick={jumpToSellers}><LuUsers aria-hidden='true' /> Vendedores ({team.sellers.length})</a> : null}
+          {team.unassignedClients?.total ? <a className='fc-jump' href='#fc-unassigned' onClick={jumpToUnassigned}><LuUsers aria-hidden='true' /> Sin asignación del equipo ({team.unassignedClients.total})</a> : null}
+          {viewer.canManage ? <a className='fc-jump' href='#fc-manage-title' onClick={jumpToManage}><LuLock aria-hidden='true' /> Control del mes</a> : null}
+        </span>
       </div>
       <SummaryKpis totals={totals} completeness={totals.completeness} week={week} who='equipo' extra={(
         <>
@@ -72,7 +93,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
       {viewer.canManage ? <ManagePanel data={data} onToggleLock={onToggleLock} onOpenReopen={onOpenReopen} onRevoke={onRevoke} busy={busy} /> : null}
 
       {filtered ? (
-        <SellerDetail seller={filtered} onBack={() => onSelectSeller('')} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
+        <SellerDetail key={filtered.sellerUserId} seller={filtered} onBack={() => onSelectSeller('')} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
       ) : (
         <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
       )}
@@ -83,7 +104,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
 }
 
 function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
-  const [sort, setSort] = useState('completeness');
+  const [sort, setSort] = useState('real');
   const sortId = useId();
   const ordered = useMemo(() => sortSellers(sellers, sort), [sellers, sort]);
   const pendingLine = incompleteLine(sellers);
@@ -91,7 +112,7 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
   const [open, setOpen] = useState(false);
   const bodyId = `${sortId}-body`;
   return (
-    <section className={`fc-card fc-disclosure ${open ? 'is-open' : ''}`} aria-labelledby={`${sortId}-title`}>
+    <section id='fc-sellers' className={`fc-card fc-disclosure ${open ? 'is-open' : ''}`} aria-labelledby={`${sortId}-title`}>
       <h2 id={`${sortId}-title`} className='fc-disclosure__title'>
         <button type='button' className='fc-disclosure__btn' aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen((v) => !v)}>
           <span className='fc-pool__icon' aria-hidden='true'><LuUsers /></span>
@@ -115,7 +136,7 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
 
       <div className='fc-table-wrap fc-only-xl table-scroll' role='region' aria-label='Tabla de avance por vendedor' tabIndex={0}>
         <table className='fc-table fc-table--sellers'>
-          <thead><tr><th scope='col'>Vendedor</th><th scope='col'>Capturados</th><th scope='col'>Forecast</th><th scope='col'>What-if</th><th scope='col'>Real</th><th scope='col'>% del forecast</th><th scope='col'>% del compromiso</th><th scope='col'>Estado</th>{onOpenReopen ? <th scope='col'><span className='sr-only'>Reabrir</span></th> : null}</tr></thead>
+          <thead><tr><th scope='col'>Vendedor</th><th scope='col'>Capturados</th><th scope='col'>Forecast</th><th scope='col'>What-if</th><th scope='col'>Real Odoo</th><th scope='col'>Delta real − forecast</th><th scope='col'>% comparable del forecast</th><th scope='col'>% comparable del compromiso</th><th scope='col'>Estado</th>{onOpenReopen ? <th scope='col'><span className='sr-only'>Reabrir</span></th> : null}</tr></thead>
           <tbody>
             {ordered.map((seller) => (
               <tr key={seller.sellerUserId} className={seller.missingCount ? 'is-missing' : ''}>
@@ -124,6 +145,7 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
                 <td>{money(seller.totals.forecast)}</td>
                 <td>{money(seller.totals.whatIfMonth)}</td>
                 <td>{money(seller.totals.realMonth)}</td>
+                <td className={`fc-num ${seller.totals.realMonth - seller.totals.forecast >= 0 ? 'is-good' : 'is-bad'}`}>{signedMoney(seller.totals.realMonth - seller.totals.forecast)}</td>
                 <td className='fc-num'>{pctLabel(seller.totals.pctForecast)}</td>
                 <td className='fc-num'>{pctLabel(seller.totals.pctWhatIf)}</td>
                 <td><CaptureBadge seller={seller} /></td>
@@ -155,7 +177,7 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
                 <div><dt>Real</dt><dd className='fc-num'>{money(t.realMonth)}</dd></div>
                 {noForecast(seller)
                   ? <div><dt>Vs forecast</dt><dd className='fc-num'>—</dd></div>
-                  : <div><dt>{gapText(t.gapForecast).short}</dt><dd className={`fc-num ${t.gapForecast >= 0 ? 'is-good' : 'is-bad'}`}>{gapText(t.gapForecast).amount}</dd></div>}
+                  : <div><dt>{gapText(t.gapForecast).short} comparable</dt><dd className={`fc-num ${t.gapForecast >= 0 ? 'is-good' : 'is-bad'}`}>{gapText(t.gapForecast).amount}</dd></div>}
               </dl>
               <div className='fc-seller__bars'>
                 <span>% del forecast <b className='fc-num'>{pctLabel(t.pctForecast)}</b></span>
@@ -183,17 +205,22 @@ function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
 }
 
 function SellerDetail({ seller, onBack, onOpenReopen }) {
-  const clients = seller.clients || [];
+  const clients = useMemo(() => sortClientsByReal(seller.clients || []), [seller.clients]);
   const [limit, setLimit] = useState(PAGE);
   const shown = clients.slice(0, limit);
   const isMissing = (c) => isClientMissing(c, 'hasForecast');
+  useEffect(() => {
+    const title = document.getElementById('fc-detail-title');
+    title?.scrollIntoView({ block: 'start' });
+    title?.focus({ preventScroll: true });
+  }, [seller.sellerUserId]);
   return (
     <section className='fc-card' aria-labelledby='fc-detail-title'>
       <header className='fc-card__head'>
         <div>
           <button type='button' className='fc-link-btn' onClick={onBack}><LuArrowLeft aria-hidden='true' /> Todo el equipo</button>
           <span className='fc-eyebrow'>Detalle por cliente</span>
-          <h2 id='fc-detail-title'>{seller.name}</h2>
+          <h2 id='fc-detail-title' tabIndex={-1}>{seller.name}</h2>
         </div>
         <div className='fc-card__head-actions'>
           <Completeness captured={seller.completeness.captured} total={seller.completeness.total} />
@@ -290,13 +317,14 @@ function UnassignedClients({ summary }) {
   // P3: plegado por omisión; el resumen muestra total, capturados y la alerta «Varios» si hay duplicados.
   const [open, setOpen] = useState(false);
   const searchId = useId();
-  const { items, total, hidden } = searchPool(summary.clients, search, 40);
+  const ordered = useMemo(() => sortUnassignedClients(summary.clients), [summary.clients]);
+  const { items, total, hidden } = searchPool(ordered, search, 40);
   return (
-    <details className='fc-card fc-pool' open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
+    <details id='fc-unassigned' className='fc-card fc-pool' open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary tabIndex={0}>
         <span className='fc-pool__icon' aria-hidden='true'><LuUsers /></span>
         <span><strong>Clientes sin asignación <span className='fc-num'>({summary.total})</span>{summary.duplicateCount ? <em className='fc-tag fc-tag--warn'>Varios ({summary.duplicateCount})</em> : null}</strong>
-          <small>Sin vendedor asignado en Odoo; todos pueden capturarlos. {summary.capturedCount} con captura{summary.duplicateCount ? ` · ${summary.duplicateCount} capturados por varios vendedores` : ''}.</small></span>
+          <small>Sin vendedor asignado en Odoo; ordenados por forecast capturado. {summary.capturedCount} con captura{summary.duplicateCount ? ` · ${summary.duplicateCount} capturados por varios vendedores` : ''}.</small></span>
         <LuChevronDown className='fc-chevron' aria-hidden='true' />
       </summary>
       {summary.duplicateCount ? <p className='fc-dup-note'><LuCopy aria-hidden='true' /> Los marcados «Varios» tienen forecast de más de un vendedor; cada cantidad cuenta por separado en los totales. Revisa si hay duplicados.</p> : null}
@@ -308,14 +336,15 @@ function UnassignedClients({ summary }) {
       <ul className='fc-pool__list'>
         {items.map((client) => (
           <li key={client.partnerId} className={`fc-pool__row ${client.duplicate ? 'is-duplicate' : ''}`}>
-            <strong>{client.name}{client.duplicate ? <em className='fc-tag fc-tag--warn'>Varios ({client.capturedBy.length})</em> : null}</strong>
+            <strong>{client.name}{client.duplicate ? <em className='fc-tag fc-tag--warn'>Varios ({client.capturedBy.length})</em> : null}<span className='fc-pool__amount fc-num'>{money(unassignedCapturedTotal(client))}</span></strong>
             <span className='fc-pool__who'>{client.capturedBy.length
               ? client.capturedBy.map((c) => `${c.name} (${money(c.amount)})`).join(' · ')
               : 'Nadie lo ha capturado'}</span>
           </li>
         ))}
       </ul>
-      {hidden || summary.truncated ? <p className='fc-help'>Mostrando {items.length} de {summary.total}. Busca por nombre para encontrar otros.</p> : null}
+      {hidden ? <p className='fc-help'>Mostrando {items.length} de {total}. Usa la búsqueda para filtrar los clientes cargados.</p> : null}
+      {summary.truncated ? <p className='fc-help'>La lista del servidor está limitada a 300 clientes; la búsqueda solo revisa esos resultados.</p> : null}
       {!total ? <p className='fc-help'>Ningún cliente coincide con la búsqueda.</p> : null}
     </details>
   );

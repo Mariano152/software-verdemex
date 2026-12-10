@@ -1,6 +1,6 @@
 import { LuChartBar } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
-import { barScale, money, pctLabel, weekLabel, weekWithoutCommitment } from './forecastUtils';
+import { barScale, money, pctLabel, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
 
 /**
  * Gráficas del Resumen. Barras horizontales en HTML/CSS dentro de ChartFrame (en móvil se ve la gráfica
@@ -75,9 +75,8 @@ export function ForecastVsRealChart({ totals }) {
 
 /** b) Vendedor: clientes principales, forecast vs what-if vs real (barras agrupadas horizontales). */
 export function TopClientsChart({ clients = [], limit = 8 }) {
-  const top = [...clients]
+  const top = sortClientsByReal(clients)
     .filter((c) => c.forecast > 0 || c.realMonth > 0 || c.whatIfMonth > 0)
-    .sort((a, b) => Math.max(b.forecast, b.realMonth) - Math.max(a.forecast, a.realMonth))
     .slice(0, limit);
   const scale = barScale(top.map((c) => ({ forecast: c.forecast, whatIf: c.whatIfMonth, real: c.realMonth })), ['forecast', 'whatIf', 'real']);
   return (
@@ -136,14 +135,14 @@ export function WeeksChart({ weeks = [], scope = 'tu' }) {
   );
 }
 
-/** Equipo a) por vendedor. Móvil (<640px): tarjetas en orden con UNA barra clara (real vs forecast) y textos
- * legibles; desde 640px: barras agrupadas forecast / what-if / real. Mismo orden recibido (menos completos primero). */
+/** Equipo a) por vendedor: barras agrupadas forecast / what-if / real en móvil y escritorio.
+ * El Real dibuja el total de Odoo y anota la parte comparable cuando hubo ventas a clientes sin forecast. */
 export function SellersChart({ sellers = [] }) {
-  const scale = barScale(sellers.map((s) => ({ forecast: s.totals.forecast, whatIf: s.totals.whatIfMonth, real: s.totals.realMonthComparable })), ['forecast', 'whatIf', 'real']);
+  const scale = barScale(sellers.map((s) => ({ forecast: s.totals.forecast, whatIf: s.totals.whatIfMonth, real: s.totals.realMonth })), ['forecast', 'whatIf', 'real']);
   const hasData = sellers.some((s) => s.totals.forecast > 0 || s.totals.realMonth > 0 || s.totals.whatIfMonth > 0);
   return (
     <ChartCard id='fc-ch-sellers' title='Por vendedor: forecast, what-if y real'
-      help='Real = facturado a los clientes con forecast de cada vendedor. Ordenado de menos a más completo.'
+      help='Real = todo lo facturado en Odoo por cada vendedor. La etiqueta aclara cuánto corresponde a clientes con forecast.'
       legend={['forecast', 'whatIf', 'real']} legendWide
       empty={hasData ? null : 'Ningún vendedor ha capturado ni facturado este mes.'}>
       <ol className='fc-rank fc-only-narrow'>
@@ -154,27 +153,27 @@ export function SellersChart({ sellers = [] }) {
             <li key={s.sellerUserId} className='fc-rank__item'>
               <div className='fc-rank__top'>
                 <strong>{s.name}</strong>
-                <b className='fc-num'>{has ? pctLabel(t.pctForecast) : 'Sin forecast'}</b>
+                <b className='fc-num'>{has ? `${pctLabel(t.pctForecast)} del forecast comparable` : 'Sin forecast'}</b>
               </div>
-              <span className='fc-rank__track' role='img' aria-label={has ? `${s.name}: real ${money(t.realMonthComparable)} de ${money(t.forecast)} de forecast` : `${s.name}: sin forecast`}>
-                <i className='is-real' style={{ width: `${has ? Math.min(100, (t.realMonthComparable / t.forecast) * 100) : 0}%` }} />
-              </span>
-              <p className='fc-rank__nums fc-num'>
-                <span>{has ? <>Real <b>{money(t.realMonthComparable)}</b> de <b>{money(t.forecast)}</b></> : <>Real {money(t.realMonth)}</>}</span>
-                <span>What-if {money(t.whatIfMonth)}</span>
-              </p>
+              <BarGroup scale={scale} values={[
+                { key: 'forecast', value: t.forecast },
+                { key: 'whatIf', value: t.whatIfMonth },
+                { key: 'real', value: t.realMonth, note: t.realWithoutForecast > 0 ? `${money(t.realMonthComparable)} de clientes con forecast` : null }
+              ]} />
             </li>
           );
         })}
       </ol>
       <div className='fc-only-wide'>
         <ChartFrame title='Por vendedor' designWidth={460}>
-          <div className='fc-bars' role='img' aria-label={sellers.map((s) => `${s.name}: forecast ${money(s.totals.forecast)}, what-if ${money(s.totals.whatIfMonth)}, real ${money(s.totals.realMonthComparable)}`).join('. ')}>
+          <div className='fc-bars fc-bars--sellers' role='img' aria-label={sellers.map((s) => `${s.name}: forecast ${money(s.totals.forecast)}, what-if ${money(s.totals.whatIfMonth)}, real total ${money(s.totals.realMonth)}, real de clientes con forecast ${money(s.totals.realMonthComparable)}`).join('. ')}>
             {sellers.map((s) => (
               <div className='fc-bars__row' key={s.sellerUserId}>
                 <span className='fc-bars__name'>{s.name}</span>
                 <BarGroup scale={scale} values={[
-                  { key: 'forecast', value: s.totals.forecast }, { key: 'whatIf', value: s.totals.whatIfMonth }, { key: 'real', value: s.totals.realMonthComparable }
+                  { key: 'forecast', value: s.totals.forecast },
+                  { key: 'whatIf', value: s.totals.whatIfMonth },
+                  { key: 'real', value: s.totals.realMonth, note: s.totals.realWithoutForecast > 0 ? `${money(s.totals.realMonthComparable)} de clientes con forecast` : null }
                 ]} />
               </div>
             ))}

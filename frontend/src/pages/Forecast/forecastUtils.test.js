@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barScale, dateTimeLabel, dirtyEntries, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
-  progressTone, searchPool, statusText, weekLabel, gapText, weekWithoutCommitment
+  progressTone, searchPool, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, gapText, weekWithoutCommitment
 } from './forecastUtils';
 
 describe('formato', () => {
@@ -105,15 +105,27 @@ describe('formato de montos y equipo', () => {
     expect(dirtyEntries({ 1: formatAmountInput(1185000) }, [{ partnerId: 1, forecast: 1185000, hasForecast: true }]).entries).toEqual([]);
   });
   const sellers = [
-    { sellerUserId: 1, name: 'Ana', completeness: { captured: 7, total: 9 }, missingCount: 2, totals: { gapForecast: -100 } },
-    { sellerUserId: 2, name: 'Carlos', completeness: { captured: 5, total: 5 }, missingCount: 0, totals: { gapForecast: -500 } },
-    { sellerUserId: 3, name: 'Jorge', completeness: { captured: 0, total: 4 }, missingCount: 4, totals: { gapForecast: 50 } }
+    { sellerUserId: 1, name: 'Ana', completeness: { captured: 7, total: 9 }, missingCount: 2, totals: { gapForecast: -100, realMonth: 1000 } },
+    { sellerUserId: 2, name: 'Carlos', completeness: { captured: 5, total: 5 }, missingCount: 0, totals: { gapForecast: -500, realMonth: 0 } },
+    { sellerUserId: 3, name: 'Jorge', completeness: { captured: 0, total: 4 }, missingCount: 4, totals: { gapForecast: 50, realMonth: 500 } }
   ];
-  it('sortSellers: menos completos primero, brecha y nombre', () => {
-    expect(sortSellers(sellers).map((s) => s.name)).toEqual(['Jorge', 'Ana', 'Carlos']);
+  it('sortSellers: mayor Real por defecto, menos completos, brecha y nombre', () => {
+    expect(sortSellers(sellers).map((s) => s.name)).toEqual(['Ana', 'Jorge', 'Carlos']);
+    expect(sortSellers(sellers, 'completeness').map((s) => s.name)).toEqual(['Jorge', 'Ana', 'Carlos']);
     expect(sortSellers(sellers, 'gap').map((s) => s.name)).toEqual(['Carlos', 'Ana', 'Jorge']);
     expect(sortSellers(sellers, 'name').map((s) => s.name)).toEqual(['Ana', 'Carlos', 'Jorge']);
     expect(sellers[0].name).toBe('Ana');
+  });
+  it('ordena clientes por Real y sin asignación por forecast capturado', () => {
+    const clients = [{ name: 'Cero', realMonth: 0, forecast: 20 }, { name: 'Mayor', realMonth: 900 }, { name: 'Medio', realMonth: 100 }];
+    expect(sortClientsByReal(clients).map((c) => c.name)).toEqual(['Mayor', 'Medio', 'Cero']);
+    const pool = [
+      { name: 'Nada', capturedBy: [] },
+      { name: 'Dos capturas', capturedBy: [{ amount: 300 }, { amount: 200 }] },
+      { name: 'Una captura', capturedBy: [{ amount: 100 }] }
+    ];
+    expect(unassignedCapturedTotal(pool[1])).toBe(500);
+    expect(sortUnassignedClients(pool).map((c) => c.name)).toEqual(['Dos capturas', 'Una captura', 'Nada']);
   });
   it('missingBySeller e incompleteLine', () => {
     expect(missingBySeller(sellers)).toEqual([{ sellerUserId: 3, name: 'Jorge', missing: 4 }, { sellerUserId: 1, name: 'Ana', missing: 2 }]);

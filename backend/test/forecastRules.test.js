@@ -164,15 +164,16 @@ test('listUnassignedClients: no exclusivo, muestra quién capturó y marca dupli
   const captures = [
     { seller_user_id: 1, odoo_partner_id: 1, amount: '100', first_name: 'Ana', last_name: 'López' },
     { seller_user_id: 2, odoo_partner_id: 1, amount: '50', first_name: 'Carlos', last_name: 'Ruiz' },
+    { seller_user_id: 1, odoo_partner_id: 7, amount: '500', first_name: 'Ana', last_name: 'López' },
     { seller_user_id: 2, odoo_partner_id: 10, amount: '999', first_name: 'Carlos', last_name: 'Ruiz' } // no es sin asignación
   ];
   const result = listUnassignedClients(pool, captures);
   assert.equal(result.total, 2);
-  assert.equal(result.capturedCount, 1);
+  assert.equal(result.capturedCount, 2);
   assert.equal(result.duplicateCount, 1);
-  assert.equal(result.clients[0].partnerId, 1, 'los duplicados van primero');
-  assert.deepEqual(result.clients[0].capturedBy.map((c) => [c.name, c.amount]), [['Ana López', 100], ['Carlos Ruiz', 50]]);
-  assert.deepEqual(result.clients[1], { partnerId: 7, name: 'Libre Dos SA', capturedBy: [], duplicate: false });
+  assert.equal(result.clients[0].partnerId, 7, 'el mayor forecast capturado va antes que los duplicados de menor monto');
+  assert.deepEqual(result.clients[0].capturedBy.map((c) => [c.name, c.amount]), [['Ana López', 500]]);
+  assert.deepEqual(result.clients[1].capturedBy.map((c) => [c.name, c.amount]), [['Ana López', 100], ['Carlos Ruiz', 50]]);
 });
 
 test('cliente sin asignación: varios vendedores pueden capturarlo y cada cantidad cuenta', () => {
@@ -532,8 +533,11 @@ test('4) % del forecast solo con clientes que tienen forecast; la semana solo co
     whatIfWeek: [{ seller_user_id: 1, odoo_partner_id: 10, amount: 1700 }],
     invoicesMonth: [inv(10, 1000), inv(11, 915293)], invoicesWeek: [inv(10, 1000), inv(11, 385761)]
   });
+  assert.equal(block.totals.realMonth, 916293, 'Real total incluye clientes con y sin forecast');
+  assert.equal(block.totals.realMonthComparable, 1000, 'Real registrado solo incluye clientes con forecast');
   assert.equal(block.totals.pctForecast, 50); // antes 45,814.7%
   assert.equal(block.totals.realWithoutForecast, 915293);
+  assert.equal(block.totals.realMonth, block.totals.realMonthComparable + block.totals.realWithoutForecast);
   assert.equal(block.totals.pctWeek, Math.round((1000 / 1700) * 1000) / 10);
   assert.equal(block.totals.realWeekUncommitted, 385761);
 });

@@ -266,10 +266,12 @@ export const listUnassignedClients = (pool, captures = []) => {
       amount: Math.round((Number(row.amount) || 0) * 100) / 100
     });
   });
+  const capturedTotal = (client) => client.capturedBy.reduce((total, capture) => total + (Number(capture.amount) || 0), 0);
   const clients = [...(pool?.values() || [])].map((client) => {
     const capturedBy = bySeller.get(client.id) || [];
     return { partnerId: client.id, name: client.name, capturedBy, duplicate: capturedBy.length > 1 };
-  }).sort((x, y) => Number(y.duplicate) - Number(x.duplicate) || y.capturedBy.length - x.capturedBy.length || x.name.localeCompare(y.name, 'es'));
+  }).sort((x, y) => capturedTotal(y) - capturedTotal(x) || Number(y.duplicate) - Number(x.duplicate)
+    || y.capturedBy.length - x.capturedBy.length || x.name.localeCompare(y.name, 'es') || x.partnerId - y.partnerId);
   return {
     total: clients.length,
     capturedCount: clients.filter((c) => c.capturedBy.length).length,

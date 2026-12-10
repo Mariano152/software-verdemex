@@ -28,9 +28,14 @@ export function SummaryKpis({ totals, completeness, week, who = 'tu', extra = nu
       <Kpi label='Forecast del mes' value={money(totals.forecast)}
         hint={partial ? `Capturado para ${completeness.captured} de ${completeness.total} clientes.` : 'Lo que se espera vender este mes.'} />
       <article className='fc-kpi'>
-        <span>Real de esos clientes</span>
+        <span>Real total del alcance</span>
+        <strong className='fc-num'>{money(totals.realMonth)}</strong>
+        <small>Facturas publicadas sin IVA de {who === 'equipo' ? 'los vendedores vinculados mostrados' : 'tu cuenta'}, con o sin forecast.</small>
+      </article>
+      <article className='fc-kpi'>
+        <span>Real de clientes con forecast</span>
         <strong className='fc-num'>{money(totals.realMonthComparable)}</strong>
-        <small>Facturado este mes a clientes con forecast.</small>
+        <small>Parte del Real total que sí tiene forecast capturado.</small>
         <Extra amount={totals.realWithoutForecast} who='sin forecast' />
       </article>
       <article className='fc-kpi fc-kpi--progress'>

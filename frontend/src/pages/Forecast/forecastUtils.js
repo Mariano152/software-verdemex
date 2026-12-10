@@ -169,18 +169,41 @@ export const pastWeeks = (currentWeek, count = WEEK_OPTIONS) => {
 };
 
 export const SORTS = [
+  { value: 'real', label: 'Mayor Real primero' },
   { value: 'completeness', label: 'Menos completos primero' },
-  { value: 'gap', label: 'Más lejos del forecast' },
+  { value: 'gap', label: 'Más lejos del forecast comparable' },
   { value: 'name', label: 'Nombre' }
 ];
 /** Ordena vendedores del equipo sin modificar el arreglo original. */
-export const sortSellers = (sellers = [], sort = 'completeness') => [...sellers].sort((a, b) => {
+export const sortSellers = (sellers = [], sort = 'real') => [...sellers].sort((a, b) => {
   if (sort === 'name') return a.name.localeCompare(b.name, 'es');
   if (sort === 'gap') return a.totals.gapForecast - b.totals.gapForecast || a.name.localeCompare(b.name, 'es');
+  if (sort === 'real') {
+    const ar = Number(a.totals.realMonth) || 0, br = Number(b.totals.realMonth) || 0;
+    return Number(ar === 0) - Number(br === 0) || br - ar || a.name.localeCompare(b.name, 'es') || Number(a.sellerUserId) - Number(b.sellerUserId);
+  }
   const pa = a.completeness.total ? a.completeness.captured / a.completeness.total : 1;
   const pb = b.completeness.total ? b.completeness.captured / b.completeness.total : 1;
   return pa - pb || b.missingCount - a.missingCount || a.name.localeCompare(b.name, 'es');
 });
+
+/** Orden ejecutivo: mayor facturación primero; clientes sin venta quedan al final. */
+export const sortClientsByReal = (clients = []) => [...clients].sort((a, b) => (
+  Number((Number(a.realMonth) || 0) === 0) - Number((Number(b.realMonth) || 0) === 0)
+  || (Number(b.realMonth) || 0) - (Number(a.realMonth) || 0)
+  || (Number(b.forecast) || 0) - (Number(a.forecast) || 0)
+  || a.name.localeCompare(b.name, 'es')
+  || Number(a.partnerId) - Number(b.partnerId)
+));
+
+/** En clientes sin asignación no hay Real atribuible; se usa la suma de forecasts capturados. */
+export const unassignedCapturedTotal = (client) => (client?.capturedBy || [])
+  .reduce((total, capture) => total + (Number(capture.amount) || 0), 0);
+export const sortUnassignedClients = (clients = []) => [...clients].sort((a, b) => (
+  unassignedCapturedTotal(b) - unassignedCapturedTotal(a)
+  || a.name.localeCompare(b.name, 'es')
+  || Number(a.partnerId) - Number(b.partnerId)
+));
 
 /** Vendedores con clientes sin forecast, para confirmar el cierre del mes. */
 export const missingBySeller = (sellers = []) => sellers.filter((s) => s.missingCount > 0)
