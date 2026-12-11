@@ -286,13 +286,13 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, value, onD
       </div>
       {mode === 'forecast' ? (
         <div className='fc-client__metric'>
-          <span>Real del mes <b className='fc-num'>{money(client.realMonth)}</b></span>
+          <span>Actual del mes <b className='fc-num'>{money(client.realMonth)}</b></span>
           <ProgressBar value={client.pctForecast} label={`% del forecast de ${client.name}`} size='sm' />
           <small className='fc-num'>{pctLabel(client.pctForecast)} del forecast</small>
         </div>
       ) : (
         <div className='fc-client__metric'>
-          <span>Real semana <b className='fc-num'>{money(client.realWeek)}</b></span>
+          <span>Actual semana <b className='fc-num'>{money(client.realWeek)}</b></span>
           <ProgressBar value={client.pctWeek} label={`Real de la semana contra compromiso de ${client.name}`} size='sm' />
           <small>Forecast del mes: <b className='fc-num'>{money(client.forecast)}</b></small>
         </div>

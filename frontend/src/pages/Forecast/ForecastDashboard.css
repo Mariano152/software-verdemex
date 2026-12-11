@@ -186,6 +186,7 @@ html:has(.fc-savebar.is-visible) { scroll-padding-bottom: 160px; }
 .fc-table-wrap { overflow-x: auto; }
 .fc-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .fc-table th, .fc-table td { padding: var(--space-3); border-bottom: 1px solid var(--color-gray); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fc-table :is(th, td) + :is(th, td) { border-left: 1px solid var(--color-border); }
 .fc-table thead th { position: sticky; top: 0; background: var(--color-surface-muted); color: var(--color-text-light); font-size: var(--text-xs); text-transform: uppercase; }
 .fc-table th[scope='row'], .fc-table thead th:first-child { text-align: left; white-space: normal; min-width: 220px; }
 .fc-table tr.is-missing { background: var(--color-surface-muted); }
@@ -314,6 +315,15 @@ details[open] > summary .fc-chevron { transform: rotate(180deg); }
 .fc-table--sellers thead th { white-space: normal; line-height: 1.2; }
 .fc-table--sellers tbody tr:last-child > * { border-bottom: 0; }
 .fc-table__actions { text-align: right; }
+
+/* Captura compacta: conserva los tres datos por cliente sin dedicarles una tarjeta alta. */
+.fc-capture { padding: var(--space-3); }
+.fc-capture .fc-toolbar { margin-bottom: var(--space-2); }
+.fc-capture .fc-client-list { gap: var(--space-2); }
+.fc-capture .fc-client { gap: var(--space-2); padding: var(--space-3); }
+.fc-capture .fc-amount { gap: 2px; }
+.fc-capture .fc-amount__box { min-height: 42px; }
+.fc-capture .fc-client__metric { gap: 2px; }
 .fc-name-link { min-height: 44px; margin: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .fc-card__head .fc-field--inline { flex: 0 1 240px; }
 .fc-period .fc-field--inline:nth-child(2) { flex: 0 0 104px; }

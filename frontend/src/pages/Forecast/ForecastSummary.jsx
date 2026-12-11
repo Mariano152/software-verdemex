@@ -27,9 +27,9 @@ export function SummaryKpis({ totals, completeness, who = 'tu' }) {
     <section className='fc-kpis fc-kpis--summary' aria-labelledby={id}>
       <h2 id={id} className='sr-only'>{who === 'equipo' ? 'Totales del equipo' : 'Tus números'}</h2>
       <Kpi label='Forecast (FCST)' value={money(totals.forecast)} hint={partial ? `Capturado para ${completeness.captured} de ${completeness.total} clientes.` : 'Lo que se espera vender este mes.'} />
-      <Kpi label='Actuales' value={money(totals.realMonth)} hint={`Venta real total sin IVA de ${who === 'equipo' ? 'los vendedores mostrados' : 'tu cuenta'}.`} />
+      <Kpi label='Actual del mes' value={money(totals.realMonth)} hint={`Venta actual total sin IVA de ${who === 'equipo' ? 'los vendedores mostrados' : 'tu cuenta'}.`} />
       <Kpi label='What-if (compromiso)' value={money(totals.latestWhatIf)} hint='Último compromiso semanal capturado por cliente.' />
-      <Kpi label='Delta (Actuales − FCST)' value={signedMoney(metrics.delta)} tone={metrics.delta >= 0 ? 'positive' : 'negative'} hint='Diferencia entre venta real total y forecast.' />
+      <Kpi label='Delta (Actual − FCST)' value={signedMoney(metrics.delta)} tone={metrics.delta >= 0 ? 'positive' : 'negative'} hint='Diferencia entre la venta actual del mes y el forecast.' />
     </section>
   );
 }
@@ -90,8 +90,8 @@ export function SellerSummary({ data, mine }) {
       <SummaryKpis totals={mine.totals} completeness={mine.completeness} />
       <p className='fc-report-method'><b>Comparables:</b> {money(mine.totals.realMonthComparable)} reales de clientes con forecast · {pctLabel(mine.totals.pctForecast)} del forecast comparable · {money(mine.totals.realWithoutForecast)} vendido a clientes sin forecast.</p>
       <BusinessUnitReportTable rows={mine.businessUnits} totals={{ ...mine.totals, clients: mine.completeness.total }} />
-      <ClientReportTable clients={mine.clients} />
       <div className='fc-charts'><ForecastVsRealChart totals={mine.totals} /><WeeksChart weeks={mine.weeks} /><TopClientsChart clients={mine.clients} /></div>
+      <ClientReportTable clients={mine.clients} />
     </div>
   );
 }

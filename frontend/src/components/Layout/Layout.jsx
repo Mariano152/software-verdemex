@@ -35,8 +35,8 @@ const SECTION_METADATA = [
   { match: '/calificar', section: 'Calificar', caption: 'Seguimiento semanal de ratings para todos los conductores' },
   { match: '/routes', section: 'Rutas', caption: 'Planeación operativa, asignaciones y entregas programadas' },
   { match: '/analytics', section: 'Analytics', caption: 'Indicadores y visibilidad del negocio' },
-  { match: '/sales', section: 'Odoo', caption: 'Facturas de clientes y cobranza sincronizadas desde Odoo' },
-  { match: '/forecast', section: 'Forecast', caption: 'Metas mensuales y compromisos semanales del equipo comercial' },
+  { match: '/sales', section: 'Dashboard ventas', caption: 'Facturas de clientes y cobranza sincronizadas desde Odoo' },
+  { match: '/forecast', section: 'Forecast ventas', caption: 'Metas mensuales y compromisos semanales del equipo comercial' },
   { match: '/users', section: 'Usuarios', caption: 'Administración de accesos y perfiles internos' },
   { match: '/notifications', section: 'Notificaciones', caption: 'Trazabilidad completa de movimientos del sistema' },
   { match: '/profile', section: 'Perfil', caption: 'Información de cuenta y preferencias' },
@@ -53,10 +53,10 @@ const ADMIN_MENU_ITEMS = [
   { path: '/calificar', label: 'Calificar', icon: LuStar },
   { path: '/routes', label: 'Rutas', icon: LuRoute },
   { path: '/analytics', label: 'Analytics', icon: LuChartLine },
-  { path: '/sales', label: 'Odoo', icon: LuReceipt },
+  { path: '/sales', label: 'Dashboard ventas', icon: LuReceipt },
   { path: '/users', label: 'Usuarios', icon: LuUsers },
   { path: '/notifications', label: 'Notificaciones', icon: LuBell },
-  { path: '/forecast', label: 'Forecast', icon: LuTrendingUp }
+  { path: '/forecast', label: 'Forecast ventas', icon: LuTrendingUp }
 ];
 
 const DRIVER_MENU_ITEMS = [

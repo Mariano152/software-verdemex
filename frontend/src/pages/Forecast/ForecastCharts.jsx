@@ -10,7 +10,7 @@ import { barScale, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, w
 const SERIES = {
   forecast: { label: 'Forecast', className: 'is-forecast' },
   whatIf: { label: 'What-if', className: 'is-whatif' },
-  real: { label: 'Real', className: 'is-real' }
+  real: { label: 'Actual', className: 'is-real' }
 };
 
 function ChartCard({ id, title, help, legend, legendWide = false, children, empty }) {
@@ -54,18 +54,18 @@ export function ForecastVsRealChart({ totals }) {
   const max = Math.max(forecast, whatIf, real, 1);
   const columns = [
     { key: 'forecast', label: 'Forecast', value: forecast },
-    { key: 'real', label: 'Real', value: real },
+    { key: 'real', label: 'Actual', value: real },
     { key: 'whatIf', label: 'What-if', value: whatIf }
   ];
   const delta = real - forecast;
   const pctActual = forecast > 0 ? (real / forecast) * 100 : null;
   return (
     <ChartCard id='fc-ch-bullet' title='Comparativo general'
-      help='Forecast mensual, venta real total y último compromiso semanal capturado por cliente.'
+      help='Forecast mensual, venta actual del mes y último compromiso semanal capturado por cliente.'
       legend={['forecast', 'whatIf', 'real']}
       empty={forecast <= 0 && whatIf <= 0 && real <= 0 ? 'Todavía no hay forecast, compromisos ni facturación para comparar.' : null}>
-      <ChartFrame title='Forecast, real y what-if' designWidth={620}>
-        <div className='fc-comparison' role='img' aria-label={`Forecast ${money(forecast)}, real ${money(real)}, what-if ${money(whatIf)}, diferencia real menos forecast ${signedMoney(delta)}`}>
+      <ChartFrame title='Forecast, actual y what-if' designWidth={620}>
+        <div className='fc-comparison' role='img' aria-label={`Forecast ${money(forecast)}, actual del mes ${money(real)}, what-if ${money(whatIf)}, diferencia actual menos forecast ${signedMoney(delta)}`}>
           <div className='fc-comparison__plot' aria-hidden='true'>
             {columns.map((column) => (
               <div className='fc-comparison__column' key={column.key}>
@@ -178,7 +178,7 @@ export function SellersChart({ sellers = [] }) {
       </ol>
       <div className='fc-only-wide'>
         <ChartFrame title='Por vendedor' designWidth={460}>
-          <div className='fc-bars fc-bars--sellers' role='img' aria-label={sellers.map((s) => `${s.name}: forecast ${money(s.totals.forecast)}, what-if ${money(s.totals.whatIfMonth)}, real total ${money(s.totals.realMonth)}, real de clientes con forecast ${money(s.totals.realMonthComparable)}`).join('. ')}>
+          <div className='fc-bars fc-bars--sellers' role='img' aria-label={sellers.map((s) => `${s.name}: forecast ${money(s.totals.forecast)}, what-if ${money(s.totals.whatIfMonth)}, actual del mes ${money(s.totals.realMonth)}, actual de clientes con forecast ${money(s.totals.realMonthComparable)}`).join('. ')}>
             {sellers.map((s) => (
               <div className='fc-bars__row' key={s.sellerUserId}>
                 <span className='fc-bars__name'>{s.name}</span>
