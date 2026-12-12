@@ -40,17 +40,6 @@ const decorateHistory = ({ block, seller, historyForecasts, rangeWhatIf, rangeIn
     const key = `${id}:${mondayOf(invoice.invoiceDate)}`;
     actualByClientWeek.set(key, (actualByClientWeek.get(key) || 0) + (Number(invoice.untaxed) || 0));
   });
-  const weeksByMonth = new Map();
-  rangeWeeks.forEach((weekStart) => {
-    const end = addDays(weekStart, 6);
-    const cursor = new Date(`${weekStart}T12:00:00Z`);
-    while (cursor.toISOString().slice(0, 10) <= end) {
-      const key = monthKey(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1);
-      if (!weeksByMonth.has(key)) weeksByMonth.set(key, new Set());
-      weeksByMonth.get(key).add(weekStart);
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
-    }
-  });
   block.clients.forEach((client) => {
     const id = Number(client.partnerId);
     client.forecastHistory = previousMonths.map(({ year, month }) => ({
@@ -63,13 +52,13 @@ const decorateHistory = ({ block, seller, historyForecasts, rangeWhatIf, rangeIn
     client.weeklyComparison = rangeWeeks.map((weekStart) => {
       const weekEnd = addDays(weekStart, 6);
       let forecast = 0;
-      const seenMonths = new Set();
       for (let date = weekStart; date <= weekEnd; date = addDays(date, 1)) {
         const key = date.slice(0, 7);
-        if (seenMonths.has(key)) continue;
-        seenMonths.add(key);
-        const count = weeksByMonth.get(key)?.size || 1;
-        forecast += (forecastByClientMonth.get(`${id}:${key}`) || 0) / count;
+        const [dayYear, dayMonth] = key.split('-').map(Number);
+        const daysInMonth = new Date(Date.UTC(dayYear, dayMonth, 0)).getUTCDate();
+        // Prorrateo diario: cada día de la semana recibe 1/n de su forecast mensual.
+        // Si una semana cruza de mes, suma la parte diaria correspondiente de ambos meses.
+        forecast += (forecastByClientMonth.get(`${id}:${key}`) || 0) / daysInMonth;
       }
       return {
         weekStart,

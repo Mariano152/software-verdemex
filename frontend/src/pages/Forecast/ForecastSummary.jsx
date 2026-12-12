@@ -36,8 +36,7 @@ export function SummaryKpis({ totals, completeness, who = 'tu' }) {
 }
 
 export function BusinessUnitReportTable({ rows = [], totals }) {
-  const reportRows = rows.filter((row) => (row.unit || row.name) !== 'Sin clasificar');
-  const unclassified = rows.find((row) => (row.unit || row.name) === 'Sin clasificar');
+  const reportRows = rows;
   return (
     <section className='fc-report-table' aria-labelledby='fc-unit-report-title'>
       <h3 id='fc-unit-report-title'>Indicadores por unidad de negocio</h3>
@@ -54,7 +53,6 @@ export function BusinessUnitReportTable({ rows = [], totals }) {
           </table>
         </div>
       </ChartFrame>
-      {unclassified && (unclassified.forecast > 0 || unclassified.actual > 0 || unclassified.whatIf > 0) ? <p className='fc-report-warning'>Sin clasificar en Odoo: {money(unclassified.actual)} actuales · {money(unclassified.forecast)} FCST · {money(unclassified.whatIf)} What-if. Se conserva fuera de las cinco unidades para no inventar una clasificación.</p> : null}
     </section>
   );
 }
@@ -93,7 +91,6 @@ export function SellerSummary({ data, mine }) {
       <BusinessUnitReportTable rows={mine.businessUnits} totals={{ ...mine.totals, clients: mine.completeness.total }} />
       <div className='fc-charts'><ForecastVsRealChart totals={mine.totals} /><WeeksChart weeks={mine.weeks} /><TopClientsChart clients={mine.clients} /></div>
       <WeeklyClientComparison clients={mine.clients} range={data.comparisonRange} />
-      <ClientReportTable clients={mine.clients} />
     </div>
   );
 }
