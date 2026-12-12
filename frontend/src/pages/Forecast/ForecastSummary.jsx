@@ -2,6 +2,7 @@ import { useId } from 'react';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Kpi } from './ForecastBits';
 import { ForecastVsRealChart, TopClientsChart, WeeksChart } from './ForecastCharts';
+import WeeklyClientComparison from './WeeklyClientComparison';
 import { executiveMetrics, gapText, isoWeekLabel, money, monthName, pctLabel, signedMoney, sortClientsByReal } from './forecastUtils';
 
 export function SummaryBanner({ period, scope }) {
@@ -91,6 +92,7 @@ export function SellerSummary({ data, mine }) {
       <p className='fc-report-method'><b>Comparables:</b> {money(mine.totals.realMonthComparable)} reales de clientes con forecast · {pctLabel(mine.totals.pctForecast)} del forecast comparable · {money(mine.totals.realWithoutForecast)} vendido a clientes sin forecast.</p>
       <BusinessUnitReportTable rows={mine.businessUnits} totals={{ ...mine.totals, clients: mine.completeness.total }} />
       <div className='fc-charts'><ForecastVsRealChart totals={mine.totals} /><WeeksChart weeks={mine.weeks} /><TopClientsChart clients={mine.clients} /></div>
+      <WeeklyClientComparison clients={mine.clients} range={data.comparisonRange} />
       <ClientReportTable clients={mine.clients} />
     </div>
   );

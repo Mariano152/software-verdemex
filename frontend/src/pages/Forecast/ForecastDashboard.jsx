@@ -25,6 +25,8 @@ export default function ForecastDashboard() {
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [month, setMonth] = useState(Number(today.slice(5, 7)));
   const [week, setWeek] = useState('');
+  const [rangeFrom, setRangeFrom] = useState(`${today.slice(0, 7)}-01`);
+  const [rangeTo, setRangeTo] = useState(today);
   const [sellerFilter, setSellerFilter] = useState('');
   // Resumen del admin que también vende: «Equipo» (por omisión) o «Solo lo mío».
   const [summaryScope, setSummaryScope] = useState('equipo');
@@ -46,7 +48,7 @@ export default function ForecastDashboard() {
     const requestId = ++requestRef.current;
     setLoading(true);
     try {
-      const result = await getForecast({ year, month, sellerUserId: sellerFilter, week });
+      const result = await getForecast({ year, month, sellerUserId: sellerFilter, week, from: rangeFrom, to: rangeTo });
       if (requestId !== requestRef.current) return;
       setData(result);
       setError('');
@@ -55,7 +57,7 @@ export default function ForecastDashboard() {
     } finally {
       if (requestId === requestRef.current) setLoading(false);
     }
-  }, [year, month, sellerFilter, week]);
+  }, [year, month, sellerFilter, week, rangeFrom, rangeTo]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -173,7 +175,8 @@ export default function ForecastDashboard() {
       const allowed = Array.from({ length: 12 }, (_, i) => i + 1).filter((candidate) => periodAllowed(nextYear, candidate, today));
       m = allowed.reduce((best, candidate) => (Math.abs(candidate - nextMonth) < Math.abs(best - nextMonth) ? candidate : best), allowed[0] || nextMonth);
     }
-    setYear(nextYear); setMonth(m); setWeek('');
+    const lastDay = new Date(Date.UTC(nextYear, m, 0)).toISOString().slice(0, 10);
+    setYear(nextYear); setMonth(m); setWeek(''); setRangeFrom(`${nextYear}-${String(m).padStart(2, '0')}-01`); setRangeTo(lastDay > today ? today : lastDay);
   };
   // Solo la semana actual y las del periodo what-if del mes elegido (el servidor rechaza otras combinaciones).
   const weekOptions = data ? weekOptionsFor(data.currentWeek, data.monthWeeks, data.week.start) : [];
@@ -201,6 +204,14 @@ export default function ForecastDashboard() {
               <select value={year} disabled={dirty} title={lockedByDraft} onChange={(e) => changePeriod(Number(e.target.value), month)}>
                 {years.map((y) => <option key={y} value={y}>{y}</option>)}
               </select>
+            </label>
+            <label className='fc-field fc-field--inline fc-date-field'>
+              <span>Desde</span>
+              <input type='date' value={rangeFrom} disabled={dirty} max={rangeTo} onChange={(e) => setRangeFrom(e.target.value)} />
+            </label>
+            <label className='fc-field fc-field--inline fc-date-field'>
+              <span>Hasta</span>
+              <input type='date' value={rangeTo} disabled={dirty} min={rangeFrom} onChange={(e) => setRangeTo(e.target.value)} />
             </label>
             <button type='button' className='fc-icon-btn' onClick={load} disabled={loading || dirty} title={lockedByDraft} aria-label='Actualizar datos'><LuRefreshCw aria-hidden='true' /></button>
           </div>

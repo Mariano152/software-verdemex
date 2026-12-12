@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LuArrowDown, LuChevronDown, LuCircleCheck, LuLock, LuSave, LuSearch, LuUndo2, LuUsers } from 'react-icons/lu';
 import { ProgressBar, StatusPill } from './ForecastBits';
-import { amountPreview, dateTimeLabel, dirtyEntries, filterClients, formatAmountInput, isClientMissing, money, monthName, pctLabel, searchPool, settleDraft, sortClientsByCurrentReal, weekLabel } from './forecastUtils';
+import { amountPreview, dateTimeLabel, dirtyEntries, filterClients, formatAmountInput, isClientMissing, isoWeekLabel, money, monthName, pctLabel, searchPool, settleDraft, sortClientsByCurrentReal, weekLabel } from './forecastUtils';
 
 const MODES = {
   forecast: { field: 'forecast', has: 'hasForecast', label: 'Forecast del mes' },
@@ -216,7 +216,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
                 const value = modeDrafts[client.partnerId];
                 const saved = savedText(client);
                 return (
-                  <ClientRow key={client.partnerId} client={client} mode={mode} monthLabel={monthLabel}
+                  <ClientRow key={client.partnerId} client={client} mode={mode} monthLabel={monthLabel} week={week}
                     value={value !== undefined ? value : saved} onDraft={onDraft} onSettle={onSettle} readOnly={!editable || saving} hideStatus={hideStatus}
                     invalid={invalid.includes(client.partnerId)} dirty={value !== undefined && value.trim() !== '' && value !== saved} />
                 );
@@ -251,7 +251,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   );
 }
 
-const ClientRow = memo(function ClientRow({ client, mode, monthLabel, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus }) {
+const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus }) {
   const rowId = useId();
   const inputId = `${rowId}-input`;
   const nameId = `${rowId}-name`;
@@ -285,16 +285,12 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, value, onD
             : <AmountPreview value={value} dirty={dirty} />}
       </div>
       {mode === 'forecast' ? (
-        <div className='fc-client__metric'>
-          <span>Actual del mes <b className='fc-num'>{money(client.realMonth)}</b></span>
-          <ProgressBar value={client.pctForecast} label={`% del forecast de ${client.name}`} size='sm' />
-          <small className='fc-num'>{pctLabel(client.pctForecast)} del forecast</small>
+        <div className='fc-client__history' aria-label={`Forecasts anteriores de ${client.name}`}>
+          {(client.forecastHistory || []).map((item) => <span key={`${item.year}-${item.month}`}><small>{monthName(item.month).slice(0, 3)} {String(item.year).slice(-2)}</small><b className='fc-num'>{money(item.amount)}</b></span>)}
         </div>
       ) : (
-        <div className='fc-client__metric'>
-          <span>Actual semana <b className='fc-num'>{money(client.realWeek)}</b></span>
-          <ProgressBar value={client.pctWeek} label={`Real de la semana contra compromiso de ${client.name}`} size='sm' />
-          <small>Forecast del mes: <b className='fc-num'>{money(client.forecast)}</b></small>
+        <div className='fc-client__history' aria-label={`What-if anteriores de ${client.name}`}>
+          {(client.whatIfHistory || []).map((item) => <span key={item.weekStart}><small>{isoWeekLabel(item.weekStart)}</small><b className='fc-num'>{money(item.amount)}</b></span>)}
         </div>
       )}
     </li>

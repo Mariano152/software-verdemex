@@ -4,6 +4,7 @@ import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
 import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
 import { BusinessUnitReportTable, ClientReportTable, SummaryBanner, SummaryKpis } from './ForecastSummary';
+import WeeklyClientComparison from './WeeklyClientComparison';
 import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
 
 const noForecast = (seller) => !(Number(seller.totals.forecast) > 0);
@@ -86,6 +87,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
 
       {team.unassignedClients ? <UnassignedClients summary={team.unassignedClients} /> : null}
 
+      {!filtered && team.clients?.length ? <WeeklyClientComparison clients={team.clients} range={data.comparisonRange} /> : null}
       {!filtered && team.clients?.length ? <ClientReportTable clients={team.clients} /> : null}
       {filtered ? <SellerDetail key={filtered.sellerUserId} seller={filtered} onBack={() => onSelectSeller('')} onOpenReopen={viewer.canManage ? onOpenReopen : null} /> : null}
     </div>

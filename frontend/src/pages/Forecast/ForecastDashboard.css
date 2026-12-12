@@ -324,6 +324,20 @@ details[open] > summary .fc-chevron { transform: rotate(180deg); }
 .fc-capture .fc-amount { gap: 2px; }
 .fc-capture .fc-amount__box { min-height: 42px; }
 .fc-capture .fc-client__metric { gap: 2px; }
+.fc-client__history { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); min-width: 0; }
+.fc-client__history > span { display: grid; gap: 2px; min-width: 0; padding: var(--space-2); border-left: 1px solid var(--color-border); text-align: right; }
+.fc-client__history small { color: var(--color-text-light); font-size: var(--text-xs); text-transform: capitalize; }
+.fc-client__history b { overflow: hidden; font-size: var(--text-sm); text-overflow: ellipsis; }
+.fc-date-field { flex: 0 1 152px; }
+.fc-date-field input { min-height: 44px; padding: 0 var(--space-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.fc-weekly-matrix .fc-table-wrap { max-width: 100%; overflow-x: auto; }
+.fc-weekly-table { width: max-content; min-width: 100%; }
+.fc-weekly-table th:first-child { position: sticky; left: 0; z-index: 2; min-width: 270px; background: var(--color-surface); }
+.fc-weekly-table thead th:first-child { z-index: 4; background: var(--color-surface-muted); }
+.fc-weekly-table th[scope='row'] { display: flex; justify-content: space-between; gap: var(--space-3); }
+.fc-weekly-table th[scope='row'] span { color: var(--color-text-light); font-weight: 600; }
+.fc-weekly-table td, .fc-weekly-table thead th:not(:first-child) { min-width: 112px; }
+.fc-weekly-table tr.is-client-start > * { border-top: 2px solid var(--color-border-strong); }
 .fc-name-link { min-height: 44px; margin: 0; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .fc-card__head .fc-field--inline { flex: 0 1 240px; }
 .fc-period .fc-field--inline:nth-child(2) { flex: 0 0 104px; }

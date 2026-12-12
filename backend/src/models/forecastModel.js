@@ -80,6 +80,22 @@ export const forecastModel = {
     return result.rows;
   },
 
+  /** Forecasts de varios meses, incluyendo el periodo para construir comparativos históricos. */
+  async listForecastsBetween(from, to, sellerIds = null) {
+    const values = [from, to];
+    const seller = sellerFilter('f.seller_user_id', sellerIds, values);
+    const result = await query(
+      `SELECT f.*, p.year, p.month, u.odoo_user_id
+       FROM forecast_entries f
+       JOIN forecast_periods p ON p.id=f.period_id
+       JOIN users u ON u.id=f.seller_user_id
+       WHERE make_date(p.year, p.month, 1) BETWEEN date_trunc('month', $1::date) AND date_trunc('month', $2::date)
+       ${seller}
+       ORDER BY p.year, p.month, f.customer_name`, values
+    );
+    return result.rows;
+  },
+
   /** Forecast del periodo de todos los vendedores (para la lista de clientes sin asignación). */
   async listPeriodCaptures(periodId) {
     if (!periodId) return [];

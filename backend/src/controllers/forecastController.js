@@ -2,7 +2,7 @@ import { forecastModel } from '../models/forecastModel.js';
 import { odooService } from '../services/odooService.js';
 import {
   MAX_PAST_WEEKS, buildSellerBlock, buildTeamTotals, canCaptureClient, computeUnassignedPool, forecastEditState, isPastMonth,
-  SESSION_CHANGED, dashboardScope, dashboardWeekError, forecastManagerNames, sessionMismatch, invoiceRangesFor, listUnassignedClients, mergeSellerClientLinks, mexicoDate, mondayOf, monthBounds, normalizeEntries, periodWindowError,
+  SESSION_CHANGED, dashboardScope, dashboardWeekError, forecastManagerNames, sessionMismatch, invoiceRangesFor, isIsoDate, listUnassignedClients, mergeSellerClientLinks, mexicoDate, mondayOf, monthBounds, normalizeEntries, periodWindowError,
   pickActiveUnlock, unlockExpiresAt, weekBounds, weekStartsInMonth, weekWindowError, whatIfEditState, whatIfSpan
 } from '../utils/forecastRules.js';
 
@@ -10,6 +10,78 @@ const integer = (value) => Number.parseInt(value, 10);
 const pad = (value) => String(value).padStart(2, '0');
 const fullName = (row) => `${row?.first_name || ''} ${row?.last_name || ''}`.trim();
 const addDays = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+const monthKey = (year, month) => `${year}-${String(month).padStart(2, '0')}`;
+const shiftMonth = (year, month, offset) => {
+  const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
+};
+const comparisonWeeks = (from, to) => {
+  const weeks = [];
+  for (let monday = mondayOf(from); monday <= to; monday = addDays(monday, 7)) {
+    if (addDays(monday, 6) >= from) weeks.push(monday);
+  }
+  return weeks;
+};
+const invoicePartnerId = (row) => Number(row.commercialPartner?.id || row.customer?.id) || null;
+
+const decorateHistory = ({ block, seller, historyForecasts, rangeWhatIf, rangeInvoices, rangeWeeks, previousMonths, captureWeekStart }) => {
+  if (!block?.clients) return block;
+  const sellerId = Number(seller.id);
+  const odooId = Number(seller.odoo_user_id);
+  const forecastRows = historyForecasts.filter((row) => Number(row.seller_user_id) === sellerId);
+  const whatIfRows = rangeWhatIf.filter((row) => Number(row.seller_user_id) === sellerId);
+  const invoices = rangeInvoices.filter((row) => Number(row.salesperson?.id) === odooId);
+  const forecastByClientMonth = new Map(forecastRows.map((row) => [`${Number(row.odoo_partner_id)}:${monthKey(row.year, row.month)}`, Number(row.amount) || 0]));
+  const whatIfByClientWeek = new Map(whatIfRows.map((row) => [`${Number(row.odoo_partner_id)}:${String(row.week_start).slice(0, 10)}`, Number(row.amount) || 0]));
+  const actualByClientWeek = new Map();
+  invoices.forEach((invoice) => {
+    const id = invoicePartnerId(invoice);
+    if (!id) return;
+    const key = `${id}:${mondayOf(invoice.invoiceDate)}`;
+    actualByClientWeek.set(key, (actualByClientWeek.get(key) || 0) + (Number(invoice.untaxed) || 0));
+  });
+  const weeksByMonth = new Map();
+  rangeWeeks.forEach((weekStart) => {
+    const end = addDays(weekStart, 6);
+    const cursor = new Date(`${weekStart}T12:00:00Z`);
+    while (cursor.toISOString().slice(0, 10) <= end) {
+      const key = monthKey(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1);
+      if (!weeksByMonth.has(key)) weeksByMonth.set(key, new Set());
+      weeksByMonth.get(key).add(weekStart);
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+    }
+  });
+  block.clients.forEach((client) => {
+    const id = Number(client.partnerId);
+    client.forecastHistory = previousMonths.map(({ year, month }) => ({
+      year, month, amount: forecastByClientMonth.get(`${id}:${monthKey(year, month)}`) || 0
+    }));
+    client.whatIfHistory = [-3, -2, -1].map((offset) => {
+      const historyWeek = addDays(captureWeekStart, offset * 7);
+      return { weekStart: historyWeek, amount: whatIfByClientWeek.get(`${id}:${historyWeek}`) || 0 };
+    });
+    client.weeklyComparison = rangeWeeks.map((weekStart) => {
+      const weekEnd = addDays(weekStart, 6);
+      let forecast = 0;
+      const seenMonths = new Set();
+      for (let date = weekStart; date <= weekEnd; date = addDays(date, 1)) {
+        const key = date.slice(0, 7);
+        if (seenMonths.has(key)) continue;
+        seenMonths.add(key);
+        const count = weeksByMonth.get(key)?.size || 1;
+        forecast += (forecastByClientMonth.get(`${id}:${key}`) || 0) / count;
+      }
+      return {
+        weekStart,
+        forecast: Math.round(forecast * 100) / 100,
+        whatIf: whatIfByClientWeek.get(`${id}:${weekStart}`) || 0,
+        actual: Math.round((actualByClientWeek.get(`${id}:${weekStart}`) || 0) * 100) / 100
+      };
+    });
+  });
+  block.comparison = { weeks: rangeWeeks };
+  return block;
+};
 /** Primer lunes que todavía se puede consultar o reabrir (ventana de semanas). */
 const minWeekFor = (today) => addDays(mondayOf(today), -7 * MAX_PAST_WEEKS);
 // Limita la lista enviada (el total se conserva) para no inflar la respuesta.
@@ -137,6 +209,15 @@ export const forecastController = {
       const { year, month } = readPeriod(req.query, today);
       const periodError = periodWindowError(year, month, today, 'read');
       if (periodError) return res.status(400).json({ error: periodError });
+      const defaultRange = monthBounds(year, month);
+      const rangeFrom = req.query.from ? String(req.query.from) : defaultRange.from;
+      const rangeTo = req.query.to ? String(req.query.to) : defaultRange.to;
+      if (!isIsoDate(rangeFrom) || !isIsoDate(rangeTo) || rangeFrom > rangeTo) {
+        return res.status(400).json({ error: 'Selecciona un rango de fechas válido' });
+      }
+      const fromMonthIndex = Number(rangeFrom.slice(0, 4)) * 12 + Number(rangeFrom.slice(5, 7));
+      const toMonthIndex = Number(rangeTo.slice(0, 4)) * 12 + Number(rangeTo.slice(5, 7));
+      if (toMonthIndex - fromMonthIndex > 3) return res.status(400).json({ error: 'El comparativo puede abarcar hasta 4 meses calendario' });
       const weekStart = req.query.week ? String(req.query.week) : currentWeek;
       const weekError = dashboardWeekError(weekStart, year, month, today);
       if (weekError) return res.status(400).json({ error: weekError });
@@ -156,14 +237,24 @@ export const forecastController = {
       const week = weekBounds(weekStart);
       // Rangos separados y recortados a hoy: Odoo solo recibe los meses que tocan (máximo MAX_INVOICE_MONTHS).
       const invoiceRanges = invoiceRangesFor({ year, month, weekStart, today });
-      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices] = await Promise.all([
+      const previousMonths = [-3, -2, -1].map((offset) => shiftMonth(year, month, offset));
+      const historyStart = `${monthKey(previousMonths[0].year, previousMonths[0].month)}-01`;
+      const historyEnd = rangeTo > defaultRange.to ? rangeTo : defaultRange.to;
+      const rangeWeeks = comparisonWeeks(rangeFrom, rangeTo);
+      const whatIfHistoryStart = addDays(weekStart, -21);
+      const whatIfReadStart = whatIfHistoryStart < rangeWeeks[0] ? whatIfHistoryStart : rangeWeeks[0];
+      const comparisonInvoiceTo = rangeTo > today ? today : rangeTo;
+      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices, historyForecasts, rangeWhatIf, comparisonInvoices] = await Promise.all([
         forecastModel.listForecasts(period?.id, readIds),
         forecastModel.listWhatIf(monthWeeks[0], monthWeeks[monthWeeks.length - 1], readIds),
         forecastModel.listWhatIf(weekStart, weekStart, readIds),
         forecastModel.listActiveForecastUnlocks(period?.id, unlockIds),
         forecastModel.listActiveWhatIfUnlocks(unlockIds, minWeekFor(today)),
         safe(loadLinks()),
-        safe(odooService.getInvoicesForRanges(invoiceRanges.list))
+        safe(odooService.getInvoicesForRanges(invoiceRanges.list)),
+        forecastModel.listForecastsBetween(historyStart < rangeFrom ? historyStart : rangeFrom, historyEnd, readIds),
+        forecastModel.listWhatIf(whatIfReadStart, rangeWeeks[rangeWeeks.length - 1] > weekStart ? rangeWeeks[rangeWeeks.length - 1] : weekStart, readIds),
+        rangeFrom <= comparisonInvoiceTo ? safe(odooService.getInvoicesForRange({ from: rangeFrom, to: comparisonInvoiceTo })) : Promise.resolve({ orders: [] })
       ]);
       const pool = links?.pool || new Map();
       const orders = invoices?.orders || [];
@@ -177,7 +268,10 @@ export const forecastController = {
 
       let mine = null;
       if (self) {
-        const block = buildSellerBlock({ ...common, seller: self, includeClients: true });
+        const block = decorateHistory({
+          block: buildSellerBlock({ ...common, seller: self, includeClients: true }), seller: self,
+          historyForecasts, rangeWhatIf, rangeInvoices: comparisonInvoices?.orders || [], rangeWeeks, previousMonths, captureWeekStart: weekStart
+        });
         mine = {
           ...block,
           forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
@@ -194,7 +288,10 @@ export const forecastController = {
       if (access.canViewTeam) {
         const single = scope.filtered;
         const blocks = team.map((seller) => ({
-          ...buildSellerBlock({ ...common, seller, includeClients: true }),
+          ...decorateHistory({
+            block: buildSellerBlock({ ...common, seller, includeClients: true }), seller,
+            historyForecasts, rangeWhatIf, rangeInvoices: comparisonInvoices?.orders || [], rangeWeeks, previousMonths, captureWeekStart: weekStart
+          }),
           activeUnlocks: {
             forecast: formatUnlock(pickActiveUnlock(forSeller(forecastUnlocks, seller.id), now)),
             weeks: forSeller(whatIfUnlocks, seller.id).map(formatUnlock)
@@ -218,6 +315,7 @@ export const forecastController = {
         week: { start: week.from, end: week.to, isCurrent: weekStart === currentWeek },
         monthWeeks,
         spans: { calendar, whatIf: span },
+        comparisonRange: { from: rangeFrom, to: rangeTo, weeks: rangeWeeks },
         viewer: { userId: Number(user.id), isSeller: access.isSeller, canViewTeam: access.canViewTeam, canManage: access.canManage },
         sellers: (access.canViewTeam ? allSellers : (self ? [self] : [])).map((s) => ({ id: Number(s.id), name: fullName(s), role: s.role })),
         mine,

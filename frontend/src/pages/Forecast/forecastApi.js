@@ -8,10 +8,12 @@ const forecastRequest = (path, options = {}) => apiRequest(path, {
 });
 
 /** Tablero: { year, month, sellerUserId?, week? (lunes YYYY-MM-DD) }. */
-export const getForecast = ({ year, month, sellerUserId = '', week = '' } = {}) => {
+export const getForecast = ({ year, month, sellerUserId = '', week = '', from = '', to = '' } = {}) => {
   const params = new URLSearchParams({ year: String(year), month: String(month) });
   if (sellerUserId) params.set('sellerUserId', String(sellerUserId));
   if (week) params.set('week', week);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
   return forecastRequest(`/forecast?${params}`, { cache: 'no-store' });
 };
 export const getForecastCatalog = () => forecastRequest('/forecast/catalog', { cache: 'no-store' });
