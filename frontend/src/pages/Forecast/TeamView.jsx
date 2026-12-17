@@ -66,6 +66,13 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
         </span>
       </div>
       <SummaryKpis totals={totals} completeness={totals.completeness} who='equipo' />
+
+      <BusinessUnitReportTable rows={team.businessUnits} totals={{ ...totals, clients: totals.completeness.total }} />
+
+      {!filtered ? (
+        <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
+      ) : null}
+
       <p className='fc-report-method'><b>Comparables:</b> {money(totals.realMonthComparable)} reales de clientes con forecast · {pctLabel(totals.pctForecast)} del forecast comparable · {money(totals.realWithoutForecast)} vendido a clientes sin forecast.</p>
       <Definitions spans={data.spans} />
 
@@ -77,12 +84,6 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
           <WeeksChart weeks={totals.weeks} scope='equipo' />
           <CompletenessChart sellers={ordered} />
         </div>
-      ) : null}
-
-      <BusinessUnitReportTable rows={team.businessUnits} totals={{ ...totals, clients: totals.completeness.total }} />
-
-      {!filtered ? (
-        <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
       ) : null}
 
       {team.unassignedClients ? <UnassignedClients summary={team.unassignedClients} /> : null}
