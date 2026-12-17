@@ -96,6 +96,7 @@ export default function ForecastDashboard() {
   const sessionChanged = Boolean(data) && sessionChangedFor(data.viewer.userId, user?.id);
 
   const notify = (type, title, message) => setToast({ type, title, message });
+  const changeComparisonRange = (from, to) => { setRangeFrom(from); setRangeTo(to); };
 
   const handleSave = async (mode, entries) => {
     setBusy(true);
@@ -288,10 +289,10 @@ export default function ForecastDashboard() {
               <PageState boxed title='Tu cuenta no tiene clientes para capturar' text='Pide a un administrador que vincule tu cuenta con tu usuario de vendedor en Odoo.' />
             ) : null}
             {showTeam && data.team ? (
-              <TeamView data={data} onSelectSeller={setSellerFilter} onToggleLock={toggleLock} busy={busy}
+              <TeamView data={data} onSelectSeller={setSellerFilter} onToggleLock={toggleLock} busy={busy} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading}
                 onOpenReopen={(preset) => setReopen({ sellerUserId: preset.sellerUserId, type: preset.type, key: Date.now() })} onRevoke={handleRevoke} />
             ) : null}
-            {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} /> : null}
+            {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading} /> : null}
           </div>
         </div>
       ) : null}

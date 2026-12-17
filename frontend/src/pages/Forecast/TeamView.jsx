@@ -24,7 +24,7 @@ function CaptureBadge({ seller }) {
  * Resumen del equipo (admin con forecast.view): totales del EQUIPO (suma de todos los vendedores, nunca la
  * captura propia), gráficas, controles del mes, avance por vendedor y detalle por cliente.
  */
-export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, busy }) {
+export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, onRangeChange, rangeDisabled, busy }) {
   const { team, period, viewer } = data;
   const totals = team.totals;
   const filtered = team.filteredSellerId ? team.sellers[0] : null;
@@ -87,7 +87,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
 
       {team.unassignedClients ? <UnassignedClients summary={team.unassignedClients} /> : null}
 
-      {team.clients?.length ? <WeeklyClientComparison clients={team.clients} range={data.comparisonRange} /> : null}
+      {team.clients?.length ? <WeeklyClientComparison clients={team.clients} range={data.comparisonRange} onRangeChange={onRangeChange} disabled={rangeDisabled} /> : null}
     </div>
   );
 }
