@@ -64,6 +64,29 @@ export const userModel = {
     return result.rows[0];
   },
 
+  async findCredentialsById(id) {
+    const result = await query(
+      `SELECT id, password
+       FROM users
+       WHERE id = $1
+         AND deleted_at IS NULL`,
+      [id]
+    );
+    return result.rows[0];
+  },
+
+  async updateOwnPassword(id, hashedPassword) {
+    const result = await query(
+      `UPDATE users
+       SET password = $1, updated_at = NOW()
+       WHERE id = $2
+         AND deleted_at IS NULL
+       RETURNING id`,
+      [hashedPassword, id]
+    );
+    return Boolean(result.rows[0]);
+  },
+
   async listUsers() {
     const result = await query(
       `SELECT

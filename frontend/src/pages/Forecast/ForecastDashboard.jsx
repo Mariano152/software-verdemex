@@ -16,6 +16,11 @@ import CloseMonthDialog from './CloseMonthDialog';
 import './ForecastDashboard.css';
 
 const mexicoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const monthEnd = (isoDate) => {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7));
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+};
 
 export default function ForecastDashboard() {
   useDesktopViewport();
@@ -26,7 +31,9 @@ export default function ForecastDashboard() {
   const [month, setMonth] = useState(Number(today.slice(5, 7)));
   const [week, setWeek] = useState('');
   const [rangeFrom, setRangeFrom] = useState(`${today.slice(0, 7)}-01`);
-  const [rangeTo, setRangeTo] = useState(today);
+  // El comparativo es una herramienta de planeación: por omisión incluye también
+  // las semanas futuras del mes (el servidor deja el Actual en cero para esas fechas).
+  const [rangeTo, setRangeTo] = useState(monthEnd(today));
   const [sellerFilter, setSellerFilter] = useState('');
   // Resumen del admin que también vende: «Equipo» (por omisión) o «Solo lo mío».
   const [summaryScope, setSummaryScope] = useState('equipo');
@@ -176,7 +183,7 @@ export default function ForecastDashboard() {
       m = allowed.reduce((best, candidate) => (Math.abs(candidate - nextMonth) < Math.abs(best - nextMonth) ? candidate : best), allowed[0] || nextMonth);
     }
     const lastDay = new Date(Date.UTC(nextYear, m, 0)).toISOString().slice(0, 10);
-    setYear(nextYear); setMonth(m); setWeek(''); setRangeFrom(`${nextYear}-${String(m).padStart(2, '0')}-01`); setRangeTo(lastDay > today ? today : lastDay);
+    setYear(nextYear); setMonth(m); setWeek(''); setRangeFrom(`${nextYear}-${String(m).padStart(2, '0')}-01`); setRangeTo(lastDay);
   };
   // Solo la semana actual y las del periodo what-if del mes elegido (el servidor rechaza otras combinaciones).
   const weekOptions = data ? weekOptionsFor(data.currentWeek, data.monthWeeks, data.week.start) : [];

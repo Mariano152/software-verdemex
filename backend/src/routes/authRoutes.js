@@ -23,6 +23,9 @@ router.post('/login', loginIpLimiter, loginLimiter, loginAccountLimiter, authCon
  */
 router.post('/logout', verifyToken, authController.logout);
 
+/** Cambiar la contraseña de la propia cuenta. */
+router.post('/change-password', verifyToken, authController.changePassword);
+
 /**
  * GET /api/auth/me
  * Obtener perfil del usuario autenticado

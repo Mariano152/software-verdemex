@@ -48,7 +48,7 @@ export default function Login() {
           <p className="login-brand">
             Verdemex <span className="login-brand-tag">Fleet OS</span>
           </p>
-          <h1>Sistema de Gestión de Flotilla</h1>
+          <h1>Sistema Verdemex</h1>
           <p className="login-subtitle">Control operativo ecológico</p>
         </div>
 

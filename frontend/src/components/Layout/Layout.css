@@ -148,6 +148,17 @@
   min-height: 0;
 }
 
+.nav-sort-row { display: flex; align-items: center; flex-shrink: 0; border-radius: 16px; }
+.nav-sort-row .nav-item { flex: 1; min-width: 0; }
+.sidebar-nav.is-editing .nav-sort-row { background: rgba(255, 255, 255, 0.045); border: 1px dashed rgba(164, 214, 94, 0.3); cursor: grab; }
+.sidebar-nav.is-editing .nav-sort-row.is-dragging { opacity: 0.5; }
+.sidebar-nav.is-editing .nav-item { border-radius: 0; }
+.nav-drag { display: inline-flex; padding-left: 0.35rem; color: rgba(255,255,255,.62); font-size: 1.15rem; }
+.nav-order-actions { display: flex; padding-right: .25rem; }
+.nav-order-actions button { width: 30px; height: 34px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #fff; cursor: pointer; }
+.nav-order-actions button:hover:not(:disabled) { background: rgba(151,215,0,.18); }
+.nav-order-actions button:disabled { opacity: .25; cursor: default; }
+
 .nav-item {
   position: relative;
   /* Alto natural ~56px (objetivo táctil holgado); no se encoge dentro de la lista desplazable. */
@@ -278,6 +289,32 @@
   gap: 0.5rem;
   transition: all 0.22s ease;
 }
+
+.sidebar-account-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.sidebar-account-actions .sidebar-logout-btn { grid-column: 1 / -1; }
+.sidebar-action-btn { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .65rem .5rem; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(255,255,255,.06); color: #f4fbe7; font-weight: 700; cursor: pointer; }
+.sidebar-action-btn:hover, .sidebar-action-btn[aria-pressed='true'] { background: rgba(151,215,0,.16); border-color: rgba(164,214,94,.28); }
+.sidebar.closed .sidebar-account-actions { grid-template-columns: 1fr; }
+.sidebar.closed .sidebar-account-actions .sidebar-logout-btn { grid-column: auto; }
+
+.account-modal { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 1rem; background: rgba(7, 24, 11, .68); backdrop-filter: blur(3px); }
+.account-modal__dialog { width: min(100%, 480px); max-height: calc(100vh - 2rem); overflow-y: auto; border: 1px solid var(--color-border); border-radius: 20px; background: var(--color-surface); color: var(--color-text); box-shadow: 0 24px 70px rgba(0,0,0,.28); }
+.account-modal__dialog > header { display: grid; grid-template-columns: auto 1fr auto; gap: .8rem; align-items: start; padding: 1.25rem; border-bottom: 1px solid var(--color-border); }
+.account-modal__dialog h2, .account-modal__dialog p { margin: 0; }
+.account-modal__dialog header p { margin-top: .2rem; color: var(--color-text-light); font-size: .9rem; }
+.account-modal__dialog header button { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.account-modal__icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--color-gray-light); color: var(--color-primary); font-size: 1.25rem; }
+.account-modal__dialog form { display: grid; gap: 1rem; padding: 1.25rem; }
+.account-modal__dialog label { display: grid; gap: .4rem; font-weight: 700; }
+.account-modal__dialog input { width: 100%; min-height: 44px; padding: .65rem .8rem; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: inherit; font: inherit; }
+.account-modal__dialog small { color: var(--color-text-light); font-weight: 400; }
+.account-modal__message { padding: .75rem; border-radius: 10px; font-size: .9rem; }
+.account-modal__message.is-error { background: #fbeaea; color: var(--color-danger-text); }
+.account-modal__message.is-success { background: #e7f5eb; color: var(--color-success-text); }
+.account-modal__dialog form footer { display: flex; justify-content: flex-end; gap: .6rem; padding-top: .25rem; }
+.account-modal__dialog form footer button { min-height: 42px; padding: .65rem 1rem; border-radius: 10px; font-weight: 700; cursor: pointer; }
+.account-modal__cancel { border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text); }
+.account-modal__save { border: 1px solid var(--color-primary); background: var(--color-primary); color: #fff; }
 
 .sidebar-logout-btn svg {
   font-size: 1.05rem;

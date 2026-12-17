@@ -128,6 +128,33 @@ export const authController = {
     }
   },
 
+  async changePassword(req, res) {
+    try {
+      const { currentPassword, newPassword } = req.body || {};
+      if (typeof currentPassword !== 'string' || !currentPassword) {
+        return res.status(400).json({ error: 'Ingresa tu contraseña actual.' });
+      }
+      if (typeof newPassword !== 'string' || newPassword.length < 8) {
+        return res.status(400).json({ error: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+      }
+      if (currentPassword === newPassword) {
+        return res.status(400).json({ error: 'La nueva contraseña debe ser diferente a la actual.' });
+      }
+
+      const credentials = await userModel.findCredentialsById(req.user.id);
+      if (!credentials || !(await bcrypt.compare(currentPassword, credentials.password || DUMMY_PASSWORD_HASH))) {
+        return res.status(400).json({ error: 'La contraseña actual no es correcta.' });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      await userModel.updateOwnPassword(req.user.id, hashedPassword);
+      return res.json({ message: 'Contraseña actualizada correctamente.' });
+    } catch (error) {
+      console.error('Change password error:', error);
+      return res.status(500).json({ error: 'No se pudo cambiar la contraseña. Inténtalo de nuevo.' });
+    }
+  },
+
   async getProfile(req, res) {
     try {
       if (!req.user) {
