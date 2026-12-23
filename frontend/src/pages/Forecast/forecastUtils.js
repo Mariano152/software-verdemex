@@ -5,6 +5,11 @@ const compactFormat = new Intl.NumberFormat('es-MX', { style: 'currency', curren
 
 export const money = (value) => moneyFormat.format(Number(value) || 0);
 export const compactMoney = (value) => compactFormat.format(Number(value) || 0);
+const quantityExact = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 6 });
+const quantityCompact = new Intl.NumberFormat('es-MX', { notation: 'compact', maximumFractionDigits: 2 });
+export const exactQuantity = (value) => value == null ? '—' : quantityExact.format(value);
+export const compactQuantity = (value) => Math.abs(value) >= 1000 ? quantityCompact.format(value) : exactQuantity(value);
+export const manualProductKey = (name) => `manual:${name.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ')}`;
 /** 4) Porcentaje legible; por encima de 999% ya no informa nada y se muestra ">999%". */
 export const pctLabel = (value) => {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—';

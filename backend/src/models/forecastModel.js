@@ -192,17 +192,27 @@ export const forecastModel = {
 
   async listPlantTargets(periodId) {
     if (!periodId) return [];
-    const result = await query('SELECT * FROM forecast_plant_targets WHERE period_id=$1 ORDER BY plant_name,uom_name', [periodId]);
+    const result = await query(
+      `SELECT plant_code, plant_name, uom_code, uom_name, quantity, product_key, product_name
+       FROM forecast_plant_product_targets WHERE period_id=$1
+       UNION ALL
+       SELECT plant_code, plant_name, uom_code, uom_name, quantity, NULL, NULL
+       FROM forecast_plant_targets WHERE period_id=$1`, [periodId]
+    ).catch((error) => {
+      if (error.code !== '42P01') throw error;
+      return query('SELECT *, NULL AS product_key, NULL AS product_name FROM forecast_plant_targets WHERE period_id=$1', [periodId]);
+    });
     return result.rows;
   },
 
-  async upsertPlantTarget({ periodId, plantCode, plantName, uomCode, uomName, quantity, updatedBy }) {
+  async upsertPlantTarget({ periodId, plantCode, plantName, productKey, productName, uomCode, uomName, quantity, updatedBy }) {
     const result = await query(
-      `INSERT INTO forecast_plant_targets (period_id,plant_code,plant_name,uom_code,uom_name,quantity,updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT (period_id,plant_code,uom_code) DO UPDATE
-       SET plant_name=EXCLUDED.plant_name,uom_name=EXCLUDED.uom_name,quantity=EXCLUDED.quantity,updated_by=EXCLUDED.updated_by,updated_at=NOW()
-       RETURNING *`, [periodId, plantCode, plantName, uomCode, uomName, quantity, updatedBy]
+      `INSERT INTO forecast_plant_product_targets (period_id,plant_code,plant_name,product_key,product_name,uom_code,uom_name,quantity,updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (period_id,plant_code,product_key,uom_code) DO UPDATE
+       SET plant_name=EXCLUDED.plant_name,product_name=EXCLUDED.product_name,uom_name=EXCLUDED.uom_name,
+           quantity=EXCLUDED.quantity,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+       RETURNING *`, [periodId, plantCode, plantName, productKey, productName, uomCode, uomName, quantity, updatedBy]
     );
     return result.rows[0];
   },

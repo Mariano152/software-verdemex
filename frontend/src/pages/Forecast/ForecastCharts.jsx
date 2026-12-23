@@ -1,6 +1,6 @@
 import { LuChartBar } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
-import { barScale, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
+import { barScale, compactQuantity as quantity, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
 
 /**
  * Gráficas del Resumen. Barras horizontales en HTML/CSS dentro de ChartFrame (en móvil se ve la gráfica
@@ -13,7 +13,6 @@ const SERIES = {
   whatIf: { label: 'What-if', className: 'is-whatif' },
   real: { label: 'Actual', className: 'is-real' }
 };
-const quantity = (value) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 6 }).format(Number(value) || 0);
 
 function ChartCard({ id, title, help, legend, legendWide = false, children, empty }) {
   return (
@@ -98,8 +97,8 @@ export function PlantCapacityChart({ rows = [] }) {
         <div className='fc-plant-chart' role='img' aria-label={rows.map((row) => `${row.plantName}: meta ${quantity(row.target)} ${row.uomName}, forecast ${quantity(row.forecast)} ${row.uomName}`).join('. ')}>
           {rows.map((row) => {
             const max = Math.max(row.target, row.forecast, 1);
-            return <div className='fc-plant-chart__row' key={`${row.plantCode}-${row.uomCode}`}>
-              <header><strong>{row.plantName}</strong><small>{row.uomName}{row.utilization === null ? '' : ` · ${pctLabel(row.utilization)} de la meta`}</small></header>
+            return <div className='fc-plant-chart__row' key={row.key}>
+              <header><strong>{row.plantName} · {row.productName || 'Meta general'}</strong><small>{row.uomName}{row.utilization === null ? '' : ` · ${pctLabel(row.utilization)} de la meta`}</small></header>
               <div className='fc-bars__line'><i className='is-target' style={{ width: `${(row.target / max) * 100}%` }} /><small>{row.target === null ? 'Sin meta' : <><b>Meta</b> {quantity(row.target)} {row.uomName}</>}</small></div>
               <div className='fc-bars__line'><i className='is-forecast' style={{ width: `${(row.forecast / max) * 100}%` }} /><small><b>Forecast</b> {quantity(row.forecast)} {row.uomName}</small></div>
               {row.available !== null ? <p className={row.available >= 0 ? 'is-good' : 'is-bad'}>{row.available >= 0 ? 'Disponible' : 'Excede la meta'}: <b>{quantity(Math.abs(row.available))} {row.uomName}</b></p> : null}

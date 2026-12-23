@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { PlantCapacityChart } from './ForecastCharts';
-import { weekLabel } from './forecastUtils';
+import { compactQuantity, exactQuantity, manualProductKey, weekLabel } from './forecastUtils';
 
-const format = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 6 });
-const display = (value) => value == null ? '—' : format.format(value);
-const manualKey = (name) => name.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ');
+const quantityCell = (value) => <span title={exactQuantity(value)}>{compactQuantity(value)}</span>;
 
 export default function QuantitySummary({ scope, weeks = [], catalog }) {
   const [selectedUnit, setSelectedUnit] = useState('');
@@ -14,7 +12,7 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
   const capturedIds = new Set(captured.map((row) => JSON.parse(row.key)[0]));
   const catalogRows = [
     ...(catalog.products || []).map((product) => ({ id: Number(product.id), name: product.name, code: product.code, source: 'Odoo' })),
-    ...(catalog.manualProducts || []).map((name) => ({ id: `manual:${manualKey(name)}`, name, source: 'Manual' }))
+    ...(catalog.manualProducts || []).map((name) => ({ id: manualProductKey(name), name, source: 'Manual' }))
   ];
   const products = [
     ...captured.map((row) => ({ ...row, ...catalogRows.find((item) => item.id === JSON.parse(row.key)[0]), key: row.key })),
@@ -32,10 +30,23 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
   ] : [];
   const max = Math.max(1, ...bars.map((bar) => bar.value ?? 0));
 
-  return <>
+  const productTable = (
     <section className='fc-card fc-plant-targets'>
       <h2>Cantidades por producto</h2>
-      <p className='fc-help'>El Forecast corresponde al mes seleccionado. Cada columna de What-if corresponde a una semana del rango Desde / Hasta.</p>
+      <p className='fc-help'>FCST del mes y What-if por semana del rango seleccionado.</p>
+      {rows.length ? <div className='fc-table-wrap table-scroll' style={{ overflowX: 'auto' }} role='region' aria-label='Cantidades por producto' tabIndex={0}>
+        <table className='fc-table'>
+          <thead><tr><th scope='col'>Producto</th><th scope='col'>UDM</th><th scope='col'>FCST</th>
+            {weeks.map((week) => <th scope='col' key={week} aria-label={`What-if del ${weekLabel(week)}`}>{weekLabel(week)}</th>)}</tr></thead>
+          <tbody>{rows.map((row) => <tr key={row.key}><th scope='row'>{row.code ? `${row.code} · ` : ''}{row.name}{row.source === 'Manual' ? ' · Manual' : ''}</th>
+            <td>{row.unit || '—'}</td><td>{quantityCell(row.forecast)}</td>
+            {weeks.map((week) => <td key={week}>{quantityCell(row.weekly[week])}</td>)}</tr>)}</tbody>
+        </table>
+      </div> : <p className='fc-help'>Sin productos para esta selección.</p>}
+    </section>
+  );
+  return <>
+    <section className='fc-card fc-plant-targets'>
       <label className='fc-field fc-field--inline'>
         <span>Unidad de medida</span>
         <select value={selectedUnit} onChange={(event) => setSelectedUnit(event.target.value)}>
@@ -43,15 +54,6 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
           {[...units].map(([code, label]) => <option key={code} value={code}>{label}</option>)}
         </select>
       </label>
-      {rows.length ? <div className='fc-table-wrap table-scroll' style={{ overflowX: 'auto' }} role='region' aria-label='Cantidades por producto' tabIndex={0}>
-        <table className='fc-table'>
-          <thead><tr><th scope='col'>Producto</th><th scope='col'>UDM</th><th scope='col'>Forecast mensual</th>
-            {weeks.map((week) => <th scope='col' key={week}>What-if · {weekLabel(week)}</th>)}</tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.key}><th scope='row'>{row.code ? `${row.code} · ` : ''}{row.name}{row.source === 'Manual' ? ' · Manual' : ''}</th>
-            <td>{row.unitName || '—'}</td><td>{display(row.forecast)}</td>
-            {weeks.map((week) => <td key={week}>{display(row.weekly[week])}</td>)}</tr>)}</tbody>
-        </table>
-      </div> : <p className='fc-help'>Sin productos para esta selección.</p>}
     </section>
     {active ? <section className='fc-card fc-chart'>
       <header className='fc-chart__head'><h3>Forecast y What-if por producto</h3></header>
@@ -64,10 +66,11 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
         <div className='fc-plant-chart'>
           {bars.map(({ label, value }, index) => <div key={label} className='fc-bars__line'>
             <i aria-hidden='true' className={index ? 'is-whatif' : 'is-forecast'} style={{ width: `${(value ?? 0) / max * 100}%` }} />
-            <small>{label} · {display(value)} {active.unitName}</small>
+            <small>{label} · {quantityCell(value)} {active.unitName}</small>
           </div>)}
         </div>}
     </section> : null}
     <PlantCapacityChart rows={plants.filter((row) => !selectedUnit || row.uomCode === selectedUnit)} />
+    {productTable}
   </>;
 }

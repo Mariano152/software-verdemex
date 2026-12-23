@@ -126,19 +126,24 @@ const plantSummary = (products, forecastRows, targets, sellerIds = null) => {
   const allowed = sellerIds ? new Set(sellerIds.map(Number)) : null;
   const productById = new Map(products.map((row) => [Number(row.id), row]));
   const grouped = new Map();
-  const ensure = (plantCode, plantName, uomCode, uomName) => {
-    const key = `${plantCode}:${uomCode}`;
-    if (!grouped.has(key)) grouped.set(key, { plantCode, plantName, uomCode, uomName, target: null, forecast: 0, products: [] });
+  const ensure = (plantCode, plantName, uomCode, uomName, productKey, productName) => {
+    const key = JSON.stringify([plantCode, uomCode, productKey]);
+    if (!grouped.has(key)) grouped.set(key, { key, plantCode, plantName, uomCode, uomName, productKey, productName, target: null, forecast: 0 });
     return grouped.get(key);
   };
-  targets.forEach((row) => { const item = ensure(row.plant_code, row.plant_name, row.uom_code, row.uom_name); item.target = Number(row.quantity) || 0; });
+  targets.forEach((row) => {
+    const item = ensure(row.plant_code, row.plant_name, row.uom_code, row.uom_name, row.product_key, row.product_name);
+    item.target = Number(row.quantity);
+  });
   forecastRows.forEach((row) => {
     if (allowed && !allowed.has(Number(row.seller_user_id))) return;
     const product = productById.get(Number(row.client_product_id));
     if (!product?.plant_code) return;
-    const item = ensure(product.plant_code, product.plant_name, product.uom_code, product.uom_name);
+    const productKey = product.odoo_product_id ? `odoo:${product.odoo_product_id}` : `manual:${productNameKey(product.product_name)}`;
+    const item = ensure(product.plant_code, product.plant_name, product.uom_code, product.uom_name, productKey, product.product_name);
     item.forecast += Number(row.quantity) || 0;
-    item.products.push({ name: product.product_name, quantity: Number(row.quantity) || 0, clientId: Number(product.odoo_partner_id) });
+    const legacy = grouped.get(JSON.stringify([product.plant_code, product.uom_code, null]));
+    if (legacy) legacy.forecast += Number(row.quantity) || 0;
   });
   return [...grouped.values()].map((row) => ({ ...row, available: row.target === null ? null : row.target - row.forecast, utilization: row.target > 0 ? (row.forecast / row.target) * 100 : null }))
     .sort((a, b) => a.plantName.localeCompare(b.plantName, 'es') || a.uomName.localeCompare(b.uomName, 'es'));
@@ -542,10 +547,23 @@ export const forecastController = {
       const plants = await safe(odooService.getForecastPlants());
       const plant = plants?.find((item) => item.code === String(req.body.plantCode));
       if (!year || !month || quantity === null || !uom || !plant) return res.status(400).json({ error: 'Planta, UDM, periodo y meta válidos son requeridos' });
+      const requested = typeof req.body.productKey === 'string' ? req.body.productKey : '';
+      let productName;
+      if (requested.startsWith('odoo:')) {
+        const products = await odooService.getForecastProducts();
+        productName = products.find((item) => `odoo:${item.id}` === requested)?.name;
+      } else if (requested.startsWith('manual:')) {
+        const names = await forecastModel.listManualProductNames();
+        productName = names.find((name) => `manual:${productNameKey(name)}` === requested);
+      }
+      if (!productName) return res.status(400).json({ error: 'Selecciona un producto del catálogo.' });
       const period = await forecastModel.getOrCreatePeriod(year, month);
-      const row = await forecastModel.upsertPlantTarget({ periodId: period.id, plantCode: plant.code, plantName: plant.name, uomCode: uom.code, uomName: uom.name, quantity, updatedBy: req.authUser.id });
+      const row = await forecastModel.upsertPlantTarget({ periodId: period.id, plantCode: plant.code, plantName: plant.name, productKey: requested, productName: productName.slice(0, 300), uomCode: uom.code, uomName: uom.name, quantity, updatedBy: req.authUser.id });
       res.json({ target: row, title: 'Meta de planta guardada' });
-    } catch (error) { next(error); }
+    } catch (error) {
+      if (error.code === '42P01') return res.status(503).json({ error: 'Falta aplicar la migración de metas por producto.' });
+      next(error);
+    }
   },
 
   async saveProductForecast(req, res, next) {
