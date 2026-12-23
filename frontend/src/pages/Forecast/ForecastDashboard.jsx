@@ -9,7 +9,8 @@ import { NotificationModal } from '../../components/Notifications/NotificationMo
 import { createClientProduct, getForecast, getForecastCatalog, grantUnlock, revokeUnlock, saveForecast, savePlantTarget, saveProductForecast, saveProductWhatIf, saveWhatIf, setClientProductPlant, setForecastLock } from './forecastApi';
 import { READ_WINDOW, forecastTabs, monthName, periodAllowed, pickTab, sessionChangedFor, summaryShowsTeam, weekLabel, weekOptionsFor } from './forecastUtils';
 import MyCapture from './MyCapture';
-import TeamView from './TeamView';
+import TeamView, { PlantTargetEditor } from './TeamView';
+import QuantitySummary from './QuantitySummary';
 import { SellerSummary } from './ForecastSummary';
 import ReopenModal from './ReopenModal';
 import CloseMonthDialog from './CloseMonthDialog';
@@ -93,7 +94,7 @@ export default function ForecastDashboard() {
     setTab(tabs[nextIndex]);
     document.getElementById(`fc-tab-${tabs[nextIndex]}`)?.focus();
   };
-  const showTeam = tab === 'resumen' && summaryShowsTeam({ canViewTeam: canTeam, isSeller, scope: summaryScope });
+  const showTeam = tab !== 'registrar' && summaryShowsTeam({ canViewTeam: canTeam, isSeller, scope: summaryScope });
   // 2) Si otra pestaña cambió la sesión, los datos son de otra cuenta: se avisa y no se deja capturar.
   const sessionChanged = Boolean(data) && sessionChangedFor(data.viewer.userId, user?.id);
 
@@ -274,12 +275,12 @@ export default function ForecastDashboard() {
         {tabs.map((key) => (
           <button key={key} type='button' role='tab' id={`fc-tab-${key}`} aria-selected={tab === key} aria-controls='fc-tabpanel'
             tabIndex={tab === key ? 0 : -1} disabled={dirty && tab !== key} onKeyDown={onTabKey} onClick={() => setTab(key)}>
-            {key === 'registrar' ? <><LuPencilLine aria-hidden='true' /> Registrar</> : <><LuChartColumn aria-hidden='true' /> Resumen</>}
+            {key === 'registrar' ? <><LuPencilLine aria-hidden='true' /> Registrar</> : <><LuChartColumn aria-hidden='true' /> {key === 'cantidades' ? 'Cantidades' : 'Resumen'}</>}
           </button>
         ))}
       </div>
 
-      {tab === 'resumen' && canTeam && isSeller ? (
+      {tab !== 'registrar' && canTeam && isSeller ? (
         <div className='fc-scope-switch' role='group' aria-labelledby='fc-scope-label'>
           <span id='fc-scope-label'>Ver:</span>
           <span className='fc-scope-switch__seg'>
@@ -332,12 +333,18 @@ export default function ForecastDashboard() {
             {tab === 'registrar' && !data.mine ? (
               <PageState boxed title='Tu cuenta no tiene clientes para capturar' text='Pide a un administrador que vincule tu cuenta con tu usuario de vendedor en Odoo.' />
             ) : null}
-            {showTeam && data.team ? (
+            {tab === 'resumen' && showTeam && data.team ? (
               <TeamView data={data} onSelectSeller={setSellerFilter} onToggleLock={toggleLock} busy={busy} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading}
-                onOpenReopen={(preset) => setReopen({ sellerUserId: preset.sellerUserId, type: preset.type, key: Date.now() })} onRevoke={handleRevoke}
-                productCatalog={productCatalog} onSavePlantTarget={handleSavePlantTarget} />
+                onOpenReopen={(preset) => setReopen({ sellerUserId: preset.sellerUserId, type: preset.type, key: Date.now() })} onRevoke={handleRevoke} />
             ) : null}
             {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading} /> : null}
+            {tab === 'cantidades' && !sessionChanged ? (
+              <div className='fc-summary-view'>
+                {viewer.canManage ? <PlantTargetEditor key={`${year}-${month}`} catalog={productCatalog} period={data.period}
+                  rows={(showTeam ? data.team : data.mine)?.plantSummary || []} onSave={handleSavePlantTarget} busy={busy || loading} /> : null}
+                <QuantitySummary scope={showTeam ? data.team : data.mine} week={data.week.start} realAvailable={data.odoo.realAvailable} />
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

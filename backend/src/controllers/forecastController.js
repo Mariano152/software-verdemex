@@ -1,4 +1,5 @@
 import { forecastModel } from '../models/forecastModel.js';
+import { forecastQuantityReport } from '../utils/forecastQuantityReport.js';
 import { odooService } from '../services/odooService.js';
 import {
   MAX_PAST_WEEKS, buildSellerBlock, buildTeamTotals, canCaptureClient, computeUnassignedPool, forecastEditState, isPastMonth,
@@ -125,7 +126,7 @@ const plantSummary = (products, forecastRows, targets, sellerIds = null) => {
   const grouped = new Map();
   const ensure = (plantCode, plantName, uomCode, uomName) => {
     const key = `${plantCode}:${uomCode}`;
-    if (!grouped.has(key)) grouped.set(key, { plantCode, plantName, uomCode, uomName, target: 0, forecast: 0, products: [] });
+    if (!grouped.has(key)) grouped.set(key, { plantCode, plantName, uomCode, uomName, target: null, forecast: 0, products: [] });
     return grouped.get(key);
   };
   targets.forEach((row) => { const item = ensure(row.plant_code, row.plant_name, row.uom_code, row.uom_name); item.target = Number(row.quantity) || 0; });
@@ -137,7 +138,7 @@ const plantSummary = (products, forecastRows, targets, sellerIds = null) => {
     item.forecast += Number(row.quantity) || 0;
     item.products.push({ name: product.product_name, quantity: Number(row.quantity) || 0, clientId: Number(product.odoo_partner_id) });
   });
-  return [...grouped.values()].map((row) => ({ ...row, available: row.target - row.forecast, utilization: row.target > 0 ? (row.forecast / row.target) * 100 : null }))
+  return [...grouped.values()].map((row) => ({ ...row, available: row.target === null ? null : row.target - row.forecast, utilization: row.target > 0 ? (row.forecast / row.target) * 100 : null }))
     .sort((a, b) => a.plantName.localeCompare(b.plantName, 'es') || a.uomName.localeCompare(b.uomName, 'es'));
 };
 
@@ -326,6 +327,9 @@ export const forecastController = {
       };
       const now = new Date();
       const forSeller = (rows, sellerId) => rows.filter((row) => Number(row.seller_user_id) === Number(sellerId));
+      const quantities = (sellers) => forecastQuantityReport({
+        sellers, products: clientProducts, forecasts: productForecasts, commitments: productWhatIfs, invoices: common.invoicesMonth
+      });
 
       let mine = null;
       if (self) {
@@ -335,6 +339,7 @@ export const forecastController = {
         });
         mine = {
           ...block,
+          quantities: quantities([self]),
           plantSummary: plantSummary(clientProducts, productForecasts, plantTargets, [self.id]),
           forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
           weekStatus: whatIfEditState({ weekStart, today, unlocks: forSeller(whatIfUnlocks, self.id), now }),
@@ -364,6 +369,7 @@ export const forecastController = {
         const teamTotals = buildTeamTotals(blocks);
         teamView = {
           totals: teamTotals, businessUnits: teamTotals.businessUnits, clients: teamTotals.clients,
+          quantities: quantities(team),
           plantSummary: plantSummary(clientProducts, productForecasts, plantTargets, team.map((row) => row.id)),
           sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
           unassignedClients: capList(listUnassignedClients(pool, captures), 300)

@@ -89,7 +89,7 @@ export function ForecastVsRealChart({ totals }) {
 
 /** Cantidad planeada por planta: meta de capacidad contra Forecast, sin mezclar UDM. */
 export function PlantCapacityChart({ rows = [] }) {
-  const hasData = rows.some((row) => row.target > 0 || row.forecast > 0);
+  const hasData = rows.length > 0;
   return (
     <ChartCard id='fc-ch-plants' title='Cantidad por planta: meta vs Forecast'
       help='Compara la cantidad que se desea producir en cada planta con lo solicitado en el Forecast. Cada UDM se presenta por separado.'
@@ -99,10 +99,10 @@ export function PlantCapacityChart({ rows = [] }) {
           {rows.map((row) => {
             const max = Math.max(row.target, row.forecast, 1);
             return <div className='fc-plant-chart__row' key={`${row.plantCode}-${row.uomCode}`}>
-              <header><strong>{row.plantName}</strong><small>{row.uomName} · {row.utilization === null ? 'Sin meta' : `${pctLabel(row.utilization)} utilizado`}</small></header>
-              <div className='fc-bars__line'><i className='is-target' style={{ width: `${(row.target / max) * 100}%` }} /><small><b>Meta</b> {quantity(row.target)} {row.uomName}</small></div>
+              <header><strong>{row.plantName}</strong><small>{row.uomName}{row.utilization === null ? '' : ` · ${pctLabel(row.utilization)} de la meta`}</small></header>
+              <div className='fc-bars__line'><i className='is-target' style={{ width: `${(row.target / max) * 100}%` }} /><small>{row.target === null ? 'Sin meta' : <><b>Meta</b> {quantity(row.target)} {row.uomName}</>}</small></div>
               <div className='fc-bars__line'><i className='is-forecast' style={{ width: `${(row.forecast / max) * 100}%` }} /><small><b>Forecast</b> {quantity(row.forecast)} {row.uomName}</small></div>
-              <p className={row.available >= 0 ? 'is-good' : 'is-bad'}>{row.available >= 0 ? 'Disponible' : 'Excede la meta'}: <b>{quantity(Math.abs(row.available))} {row.uomName}</b></p>
+              {row.available !== null ? <p className={row.available >= 0 ? 'is-good' : 'is-bad'}>{row.available >= 0 ? 'Disponible' : 'Excede la meta'}: <b>{quantity(Math.abs(row.available))} {row.uomName}</b></p> : null}
             </div>;
           })}
         </div>

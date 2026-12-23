@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTimer, LuUsers, LuX } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
-import { CompletenessChart, PlantCapacityChart, SellersChart, WeeksChart } from './ForecastCharts';
+import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
 import { BusinessUnitReportTable, SummaryBanner, SummaryKpis } from './ForecastSummary';
 import WeeklyClientComparison from './WeeklyClientComparison';
 import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
@@ -24,7 +24,7 @@ function CaptureBadge({ seller }) {
  * Resumen del equipo (admin con forecast.view): totales del EQUIPO (suma de todos los vendedores, nunca la
  * captura propia), gráficas, controles del mes, avance por vendedor y detalle por cliente.
  */
-export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, onRangeChange, rangeDisabled, busy, productCatalog, onSavePlantTarget }) {
+export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, onRangeChange, rangeDisabled, busy }) {
   const { team, period, viewer } = data;
   const totals = team.totals;
   const filtered = team.filteredSellerId ? team.sellers[0] : null;
@@ -68,8 +68,6 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
       <SummaryKpis totals={totals} completeness={totals.completeness} who='equipo' />
 
       <BusinessUnitReportTable rows={team.businessUnits} totals={{ ...totals, clients: totals.completeness.total }} />
-      {viewer.canManage ? <PlantTargetEditor catalog={productCatalog} period={period} rows={team.plantSummary || []} onSave={onSavePlantTarget} busy={busy} /> : null}
-      <PlantCapacityChart rows={team.plantSummary || []} />
 
       {!filtered ? (
         <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
@@ -95,7 +93,7 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
   );
 }
 
-function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) {
+export function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) {
   const [plantCode, setPlantCode] = useState('');
   const [uomCode, setUomCode] = useState('');
   const [quantity, setQuantity] = useState('');

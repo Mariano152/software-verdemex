@@ -396,13 +396,14 @@ export const odooService = {
       if (includeLines && lineIds.length) {
       const rawLines = await searchReadAll('account.move.line', [['id', 'in', lineIds]], [
         'move_id', 'product_id', 'name', 'quantity', 'price_unit', 'discount',
-        'price_subtotal', 'price_total', 'display_type', 'product_category_id'
+        'price_subtotal', 'price_total', 'display_type', 'product_category_id', 'product_uom_id'
       ]);
       lines = rawLines.filter((line) => line.display_type === 'product' || line.product_id).map((line) => ({
         id: line.id,
         orderId: relation(line.move_id)?.id,
         product: relation(line.product_id) || { id: `description-${line.id}`, name: line.name || 'Concepto sin producto' },
         productCategory: relation(line.product_category_id),
+        uom: relation(line.product_uom_id),
         businessUnit: canonicalBusinessUnit(relation(line.product_category_id)),
         quantity: number(line.quantity),
         delivered: 0,
@@ -414,12 +415,18 @@ export const odooService = {
         total: number(line.price_total)
       }));
       const amountsByInvoice = new Map();
+      const productsByInvoice = new Map();
       lines.forEach((line) => {
+        if (typeof line.product.id === 'number') {
+          if (!productsByInvoice.has(line.orderId)) productsByInvoice.set(line.orderId, []);
+          productsByInvoice.get(line.orderId).push({ product: line.product, uom: line.uom, quantity: line.quantity });
+        }
         if (!amountsByInvoice.has(line.orderId)) amountsByInvoice.set(line.orderId, {});
         const amounts = amountsByInvoice.get(line.orderId);
         amounts[line.businessUnit] = number(amounts[line.businessUnit]) + number(line.subtotal);
       });
       orders.forEach((invoice) => { invoice.businessAmounts = amountsByInvoice.get(invoice.id) || {}; });
+      orders.forEach((invoice) => { invoice.productQuantities = productsByInvoice.get(invoice.id) || []; });
       }
 
       const result = {

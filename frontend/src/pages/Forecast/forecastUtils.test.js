@@ -242,7 +242,7 @@ describe('ronda dueño (1, 2): pestañas y alcance por cuenta', () => {
   it('admin sin vínculo (cuenta principal): solo Resumen, del equipo', async () => {
     const { forecastTabs, pickTab, summaryShowsTeam } = await import('./forecastUtils');
     const tabs = forecastTabs({ isSeller: false });
-    expect(tabs).toEqual(['resumen']);
+    expect(tabs).toEqual(['resumen', 'cantidades']);
     expect(pickTab(tabs, 'registrar')).toBe('resumen');
     expect(summaryShowsTeam({ canViewTeam: true, isSeller: false })).toBe(true);
   });
