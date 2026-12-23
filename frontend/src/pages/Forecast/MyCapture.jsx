@@ -239,7 +239,8 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
       {pool.length ? (
         <div ref={poolRef} className='fc-pool-anchor'>
           <UnassignedPool key={poolKey} pool={pool} mode={mode} drafts={modeDrafts} onDraft={onDraft} onSettle={onSettle}
-            readOnly={!editable || saving} invalid={invalid} monthLabel={monthLabel} />
+            readOnly={!editable || saving} invalid={invalid} monthLabel={monthLabel}
+            productCatalog={productCatalog} onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
         </div>
       ) : null}
 
@@ -261,7 +262,7 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
   const has = mode === 'forecast' ? client.hasForecast : client.hasWhatIfWeek;
   const isMissing = !hideStatus && isClientMissing(client, mode === 'forecast' ? 'hasForecast' : 'hasWhatIfWeek');
   // P1: el aviso «borrar no elimina lo guardado» aparece justo bajo el campo, solo mientras está vacío.
-  const keepsSaved = has && !readOnly && !String(value ?? '').trim();
+  const keepsSaved = false;
   return (
     <li className={`fc-client ${isMissing ? 'is-missing' : 'is-done'} ${dirty ? 'is-dirty' : ''}`} data-partner={client.partnerId}>
       <div className='fc-client__name'>
@@ -273,11 +274,11 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
         </span>
       </div>
       <div className='fc-amount'>
-        <label htmlFor={inputId} id={labelId}>{mode === 'forecast' ? `Forecast ${monthLabel.toLowerCase()} (MXN)` : 'Me comprometo a (MXN)'}</label>
+        <label htmlFor={inputId} id={labelId}>{mode === 'forecast' ? `Total Forecast ${monthLabel.toLowerCase()} (MXN)` : 'Total What-if semanal (MXN)'}</label>
         <span className='fc-amount__box'>
           <b aria-hidden='true'>$</b>
           <input id={inputId} inputMode='decimal' autoComplete='off' value={value} placeholder='Escribe monto'
-            onChange={(e) => onDraft(client.partnerId, e.target.value)} onBlur={() => onSettle(client.partnerId)} readOnly={readOnly}
+            readOnly
             aria-labelledby={`${nameId} ${labelId}`} aria-invalid={invalid || undefined} aria-describedby={invalid || keepsSaved ? errorId : undefined} />
           <span className='fc-amount__suffix' aria-hidden='true'>MXN</span>
         </span>
@@ -294,7 +295,7 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
           {(client.whatIfHistory || []).map((item) => <span key={item.weekStart}><small>{isoWeekLabel(item.weekStart)}</small><b className='fc-num'>{money(item.amount)}</b></span>)}
         </div>
       )}
-      <ProductCapture client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
+      <ProductCapture key={mode} client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
         onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
     </li>
   );
@@ -312,13 +313,16 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   const [values, setValues] = useState({});
   const [error, setError] = useState('');
   const field = mode === 'forecast' ? 'forecast' : 'whatIf';
-  const valueFor = (product, key) => values[product.id]?.[key] ?? String(product[`${field}${key === 'quantity' ? 'Quantity' : 'Amount'}`] || '');
+  const valueFor = (product, key) => values[product.id]?.[key] ?? (
+    (mode === 'forecast' ? product.hasForecast : product.hasWhatIf)
+      ? String(product[`${field}${key === 'quantity' ? 'Quantity' : 'Amount'}`]) : ''
+  );
   const update = (id, key, value) => setValues((current) => ({ ...current, [id]: { ...current[id], [key]: value } }));
   const add = async () => {
     const selected = (catalog.products || []).find((item) => Number(item.id) === Number(odooId));
     const productName = source === 'odoo' ? selected?.name : manualName.trim();
     if (!productName || !uomCode || !plantCode) { setError('Selecciona o escribe el producto, su UDM y la planta.'); return; }
-    const ok = await onAddProduct({ partnerId: client.partnerId, source, odooProductId: source === 'odoo' ? Number(odooId) : undefined, productName, uomCode, plantCode });
+    const ok = await onAddProduct({ partnerId: client.partnerId, source: source === 'reuse' ? 'manual' : source, reuseManual: source === 'reuse', odooProductId: source === 'odoo' ? Number(odooId) : undefined, productName, uomCode, plantCode });
     if (ok) { setAdding(false); setOdooId(''); setManualName(''); setUomCode(''); setPlantCode(''); setError(''); }
   };
   const save = async () => {
@@ -333,6 +337,9 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
       quantity: numeric(valueFor(product, 'quantity')), amount: numeric(valueFor(product, 'amount'))
     }));
     if (!entries.length) return;
+    if (products.some((product) => values[product.id] && !product.plantName)) {
+      setError('Selecciona la planta antes de guardar la cantidad.'); return;
+    }
     if (entries.some((entry) => !decimal.test(entry.quantity) || !money.test(entry.amount))) {
       setError('Captura una cantidad decimal y un monto válidos en cada producto modificado.'); return;
     }
@@ -341,6 +348,7 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   };
   return (
     <div className='fc-products'>
+      {!readOnly ? <p className='fc-help'>Elige un producto de Odoo o manual, asigna planta y UDM, y guarda su cantidad y monto. El total del cliente se calcula al guardar.</p> : null}
       <button type='button' className='fc-products__toggle' onClick={() => setOpen((value) => !value)} aria-expanded={open}>
         <span>Productos y cantidades <b>{products.length}</b></span><LuChevronDown aria-hidden='true' />
       </button>
@@ -359,11 +367,13 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
         {adding ? <div className='fc-product-add'>
           <div className='fc-segment' role='group' aria-label='Origen del producto'>
             <button type='button' aria-pressed={source === 'odoo'} onClick={() => setSource('odoo')}>Odoo</button>
-            <button type='button' aria-pressed={source === 'manual'} onClick={() => setSource('manual')}>Manual</button>
+            <button type='button' aria-pressed={source === 'reuse'} onClick={() => { setSource('reuse'); setManualName(''); }}>Manual existente</button>
+            <button type='button' aria-pressed={source === 'manual'} onClick={() => { setSource('manual'); setManualName(''); }}>Crear manual</button>
           </div>
           {source === 'odoo' ? <label><span>Producto</span><select value={odooId} onChange={(event) => setOdooId(event.target.value)}><option value=''>Seleccionar producto…</option>
             {(catalog.products || []).map((product) => <option key={product.id} value={product.id}>{product.code ? `${product.code} · ` : ''}{product.name}</option>)}</select></label>
-            : <label><span>Nombre del producto</span><input value={manualName} maxLength={300} onChange={(event) => setManualName(event.target.value)} placeholder='Nombre del producto' /></label>}
+            : source === 'reuse' ? <label><span>Producto manual</span><select value={manualName} onChange={(event) => setManualName(event.target.value)}><option value=''>Seleccionar producto…</option>{(catalog.manualProducts || []).map((name) => <option key={name}>{name}</option>)}</select></label>
+              : <label><span>Nombre del producto</span><input value={manualName} maxLength={300} onChange={(event) => setManualName(event.target.value)} placeholder='Nombre del producto' /></label>}
           <label><span>Unidad de medida</span><select value={uomCode} onChange={(event) => setUomCode(event.target.value)}><option value=''>Seleccionar UDM…</option>
             {(catalog.uoms || []).map((uom) => <option key={uom.code} value={uom.code}>{uom.name}</option>)}</select></label>
           <label><span>Planta</span><select value={plantCode} onChange={(event) => setPlantCode(event.target.value)}><option value=''>Seleccionar planta…</option>
@@ -379,7 +389,7 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   );
 }
 
-function UnassignedPool({ pool, mode, drafts, onDraft, onSettle, readOnly, invalid, monthLabel }) {
+function UnassignedPool({ pool, mode, readOnly, invalid, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const searchId = useId();
@@ -404,9 +414,11 @@ function UnassignedPool({ pool, mode, drafts, onDraft, onSettle, readOnly, inval
       </label>
       <ul className='fc-pool__list'>
         {items.map((client) => (
-          <PoolRow key={client.partnerId} client={client} value={drafts[client.partnerId] ?? ''} readOnly={readOnly}
-            invalid={invalid.includes(client.partnerId)} onDraft={onDraft} onSettle={onSettle}
-            label={mode === 'forecast' ? `Forecast ${monthLabel.toLowerCase()} (MXN)` : 'Compromiso semana (MXN)'} />
+          <li className='fc-pool__row' key={client.partnerId}>
+            <strong>{client.name}</strong>
+            <ProductCapture key={mode} client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
+              onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
+          </li>
         ))}
       </ul>
       {hidden ? <p className='fc-help'>Mostrando {items.length} de {total}. Busca por nombre para encontrar otros.</p> : null}
@@ -414,30 +426,6 @@ function UnassignedPool({ pool, mode, drafts, onDraft, onSettle, readOnly, inval
     </details>
   );
 }
-
-const PoolRow = memo(function PoolRow({ client, value, onDraft, onSettle, readOnly, invalid, label }) {
-  const rowId = useId();
-  const inputId = `${rowId}-input`;
-  const nameId = `${rowId}-name`;
-  const labelId = `${rowId}-label`;
-  const errorId = `${rowId}-error`;
-  return (
-    <li className={`fc-pool__row ${value ? 'is-dirty' : ''}`} data-partner={client.partnerId}>
-      <strong id={nameId}>{client.name}</strong>
-      <div className='fc-amount fc-amount--compact'>
-        <label htmlFor={inputId} id={labelId}>{label}</label>
-        <span className='fc-amount__box'>
-          <b aria-hidden='true'>$</b>
-          <input id={inputId} inputMode='decimal' autoComplete='off' value={value} placeholder='Escribe monto'
-            onChange={(e) => onDraft(client.partnerId, e.target.value)} onBlur={() => onSettle(client.partnerId)} readOnly={readOnly}
-            aria-labelledby={`${nameId} ${labelId}`} aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined} />
-          <span className='fc-amount__suffix' aria-hidden='true'>MXN</span>
-        </span>
-        {invalid ? <small id={errorId} className='fc-input-error'>Escribe una cantidad válida, por ejemplo 125,000</small> : <AmountPreview value={value} dirty={Boolean(value)} />}
-      </div>
-    </li>
-  );
-});
 
 /** G4: mientras se escribe, muestra la cantidad con separadores (sin mover el cursor del campo). */
 function AmountPreview({ value, dirty }) {

@@ -15,16 +15,19 @@ export function forecastQuantityReport({ sellers, products, forecasts, commitmen
   const rows = new Map();
   const get = (id, name, unit, unitName) => {
     const key = JSON.stringify([id, unit]);
-    if (!rows.has(key)) rows.set(key, { key, name, unit, unitName, forecast: null, commitment: null, actual: null });
+    if (!rows.has(key)) rows.set(key, { key, name, unit, unitName, forecast: null, commitment: null, actual: null, weekly: {} });
     return rows.get(key);
   };
   for (const [field, captures] of [['forecast', forecasts], ['commitment', commitments]]) {
     for (const capture of captures) {
       const product = configs.get(Number(capture.client_product_id));
       if (!product) continue;
-      const id = product.odoo_product_id ? Number(product.odoo_product_id) : `manual:${unitKey(product.product_name)}`;
+      const id = product.odoo_product_id ? Number(product.odoo_product_id) : `manual:${unitKey(product.product_name).replace(/\s+/g, ' ')}`;
       const row = get(id, product.product_name, product.uom_code, product.uom_name);
       row[field] += Number(capture.quantity);
+      if (field === 'commitment' && capture.week_start) {
+        row.weekly[capture.week_start] = (row.weekly[capture.week_start] || 0) + Number(capture.quantity);
+      }
     }
   }
   for (const invoice of invoices) {

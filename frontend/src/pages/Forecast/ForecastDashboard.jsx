@@ -82,7 +82,7 @@ export default function ForecastDashboard() {
   const isSeller = viewer ? viewer.isSeller : Boolean(user?.odooUserId) || user?.role === 'vendedor';
   // 1) Dos pestañas: «Registrar» (solo quien vende: cuenta vinculada con Odoo) y «Resumen» (ver información).
   // La pestaña va en la URL (?vista=registrar|resumen) para que recargar y «atrás» funcionen.
-  const tabs = forecastTabs({ isSeller });
+  const tabs = forecastTabs({ isSeller, canViewQuantities: user?.role === 'admin' && canTeam });
   const tab = pickTab(tabs, searchParams.get('vista'));
   const setTab = (next) => setSearchParams((params) => { const p = new URLSearchParams(params); p.set('vista', next); return p; });
   const onTabKey = (event) => {
@@ -120,6 +120,9 @@ export default function ForecastDashboard() {
     setBusy(true);
     try {
       await createClientProduct(payload);
+      if (payload.source === 'manual' && !payload.reuseManual) {
+        setProductCatalog((current) => ({ ...current, manualProducts: [...(current.manualProducts || []), payload.productName] }));
+      }
       notify('success', 'Producto agregado', 'Ya puedes capturar su cantidad y monto.');
       await load();
       return true;
@@ -342,7 +345,7 @@ export default function ForecastDashboard() {
               <div className='fc-summary-view'>
                 {viewer.canManage ? <PlantTargetEditor key={`${year}-${month}`} catalog={productCatalog} period={data.period}
                   rows={(showTeam ? data.team : data.mine)?.plantSummary || []} onSave={handleSavePlantTarget} busy={busy || loading} /> : null}
-                <QuantitySummary scope={showTeam ? data.team : data.mine} week={data.week.start} realAvailable={data.odoo.realAvailable} />
+                <QuantitySummary scope={showTeam ? data.team : data.mine} weeks={data.comparisonRange.weeks} catalog={productCatalog} />
               </div>
             ) : null}
           </div>

@@ -157,8 +157,17 @@ export const forecastModel = {
     return result.rows;
   },
 
-  async createClientProduct({ sellerUserId, partnerId, source, odooProductId, productName, uomCode, uomName, plantCode, plantName, createdBy }) {
+  async createClientProduct({ sellerUserId, partnerId, source, odooProductId, productName, uomCode, uomName, plantCode, plantName, createdBy, reuseManual, productNameKey }) {
     return withTransaction(async (client) => {
+      if (source === 'manual') {
+        const key = productNameKey(productName);
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast-manual:${key}`]);
+        const existing = await client.query("SELECT product_name, seller_user_id, odoo_partner_id FROM forecast_client_products WHERE source='manual'");
+        const matches = existing.rows.filter((row) => productNameKey(row.product_name) === key);
+        if ((!reuseManual && matches.length) || matches.some((row) => row.seller_user_id === sellerUserId && row.odoo_partner_id === partnerId)) {
+          throw Object.assign(new Error('El producto ya existe'), { code: '23505' });
+        }
+      }
       const result = await client.query(
         `INSERT INTO forecast_client_products
          (seller_user_id,odoo_partner_id,source,odoo_product_id,product_name,uom_code,uom_name,created_by)
@@ -211,16 +220,21 @@ export const forecastModel = {
     return result.rows;
   },
 
-  async listProductWhatIfs(weekStart, sellerIds = null) {
-    const values = [weekStart];
+  async listProductWhatIfs(weekStart, sellerIds = null, weekEnd = weekStart) {
+    const values = [weekStart, weekEnd];
     const seller = sellerFilter('cp.seller_user_id', sellerIds, values);
     const result = await query(
       `SELECT w.*, cp.seller_user_id, cp.odoo_partner_id, cp.source, cp.odoo_product_id,
               cp.product_name, cp.uom_code, cp.uom_name
        FROM what_if_product_commitments w JOIN forecast_client_products cp ON cp.id=w.client_product_id
-       WHERE w.week_start=$1::date ${seller}`, values
+       WHERE w.week_start BETWEEN $1::date AND $2::date ${seller}`, values
     );
     return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
+  },
+
+  async listManualProductNames() {
+    const result = await query("SELECT DISTINCT product_name FROM forecast_client_products WHERE source='manual' ORDER BY product_name");
+    return result.rows.map((row) => row.product_name);
   },
 
   async upsertProductForecasts({ periodId, sellerUserId, entries, updatedBy }) {
@@ -231,6 +245,7 @@ export const forecastModel = {
           `INSERT INTO forecast_product_entries (period_id,client_product_id,quantity,amount,updated_by)
            SELECT $1, cp.id, $4, $5, $6 FROM forecast_client_products cp
            WHERE cp.id=$2 AND cp.seller_user_id=$3 AND cp.active=TRUE
+             AND EXISTS (SELECT 1 FROM forecast_client_product_plants pp WHERE pp.client_product_id=cp.id)
            ON CONFLICT (period_id,client_product_id) DO UPDATE
            SET quantity=EXCLUDED.quantity, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
            RETURNING *`, [periodId, entry.clientProductId, sellerUserId, entry.quantity, entry.amount, updatedBy]
@@ -250,6 +265,7 @@ export const forecastModel = {
           `INSERT INTO what_if_product_commitments (client_product_id,week_start,quantity,amount,updated_by)
            SELECT cp.id, $3::date, $4, $5, $6 FROM forecast_client_products cp
            WHERE cp.id=$1 AND cp.seller_user_id=$2 AND cp.active=TRUE
+             AND EXISTS (SELECT 1 FROM forecast_client_product_plants pp WHERE pp.client_product_id=cp.id)
            ON CONFLICT (client_product_id,week_start) DO UPDATE
            SET quantity=EXCLUDED.quantity, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
            RETURNING *`, [entry.clientProductId, sellerUserId, weekStart, entry.quantity, entry.amount, updatedBy]

@@ -77,12 +77,14 @@ const minWeekFor = (today) => addDays(mondayOf(today), -7 * MAX_PAST_WEEKS);
 // Limita la lista enviada (el total se conserva) para no inflar la respuesta.
 const capList = (summary, max) => ({ ...summary, clients: summary.clients.slice(0, max), truncated: summary.clients.length > max });
 const ODOO_LINKS_ERROR = 'No pudimos verificar tus clientes en Odoo. Intenta de nuevo en unos minutos.';
+const productNameKey = (name) => name.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ');
 const UOMS = [
   ['t', 'Toneladas'], ['kg', 'Kilogramos'], ['g', 'Gramos'], ['l', 'Litros'], ['ml', 'Mililitros'],
   ['m3', 'Metros cúbicos'], ['pza', 'Piezas'], ['caja', 'Cajas'], ['saco', 'Sacos'],
   ['tarima', 'Tarimas'], ['rollo', 'Rollos'], ['m', 'Metros'], ['otro', 'Otro']
 ].map(([code, name]) => ({ code, name }));
 const productNumber = (value, decimals) => {
+  if (!['number', 'string'].includes(typeof value) || !new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`).test(String(value))) return null;
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 && number <= 999999999999 ? Number(number.toFixed(decimals)) : null;
 };
@@ -248,10 +250,12 @@ export const forecastController = {
         console.error('Forecast: catálogo sin Odoo:', error.message);
       }
       const [products, plants] = await Promise.all([safe(odooService.getForecastProducts()), safe(odooService.getForecastPlants())]);
+      const manualProducts = await forecastModel.listManualProductNames();
       res.json({
         customers,
         sellers: access.canViewTeam ? sellers : sellers.filter((row) => Number(row.id) === Number(req.authUser.id)),
         products: products || [],
+        manualProducts: [...new Map(manualProducts.map((name) => [productNameKey(name), name])).values()],
         plants: plants || [],
         uoms: UOMS
       });
@@ -316,7 +320,7 @@ export const forecastController = {
         forecastModel.listClientProducts(readIds),
         forecastModel.listProductForecasts(period?.id, readIds),
         forecastModel.listProductWhatIfs(weekStart, readIds),
-        forecastModel.listPlantTargets(period?.id)
+        access.canViewTeam ? forecastModel.listPlantTargets(period?.id) : Promise.resolve([])
       ]);
       const pool = links?.pool || new Map();
       const orders = invoices?.orders || [];
@@ -327,9 +331,19 @@ export const forecastController = {
       };
       const now = new Date();
       const forSeller = (rows, sellerId) => rows.filter((row) => Number(row.seller_user_id) === Number(sellerId));
-      const quantities = (sellers) => forecastQuantityReport({
-        sellers, products: clientProducts, forecasts: productForecasts, commitments: productWhatIfs, invoices: common.invoicesMonth
-      });
+      const canSeeQuantities = user.role === 'admin' && access.canViewTeam;
+      const weeklyProducts = canSeeQuantities ? await forecastModel.listProductWhatIfs(rangeWeeks[0], readIds, rangeWeeks.at(-1)) : [];
+      const quantities = (sellers) => canSeeQuantities ? forecastQuantityReport({
+        sellers, products: clientProducts, forecasts: productForecasts, commitments: weeklyProducts, invoices: []
+      }) : undefined;
+      const includePoolProducts = (block) => {
+        for (const client of block.unassignedAvailable || []) {
+          client.products = clientProducts
+            .filter((row) => Number(row.seller_user_id) === Number(block.sellerUserId) && Number(row.odoo_partner_id) === Number(client.partnerId))
+            .map((row) => ({ id: Number(row.id), name: row.product_name, source: row.source, uomName: row.uom_name, plantName: row.plant_name }));
+        }
+        return block;
+      };
 
       let mine = null;
       if (self) {
@@ -338,9 +352,9 @@ export const forecastController = {
           historyForecasts, rangeWhatIf, rangeInvoices: comparisonInvoices?.orders || [], rangeWeeks, previousMonths, captureWeekStart: weekStart
         });
         mine = {
-          ...block,
+          ...includePoolProducts(block),
           quantities: quantities([self]),
-          plantSummary: plantSummary(clientProducts, productForecasts, plantTargets, [self.id]),
+          plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, [self.id]) : undefined,
           forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
           weekStatus: whatIfEditState({ weekStart, today, unlocks: forSeller(whatIfUnlocks, self.id), now }),
           // Solo si algo está cerrado: a quién pedirle la reapertura (nombres, sin correos ni permisos).
@@ -370,7 +384,7 @@ export const forecastController = {
         teamView = {
           totals: teamTotals, businessUnits: teamTotals.businessUnits, clients: teamTotals.clients,
           quantities: quantities(team),
-          plantSummary: plantSummary(clientProducts, productForecasts, plantTargets, team.map((row) => row.id)),
+          plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, team.map((row) => row.id)) : undefined,
           sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
           unassignedClients: capList(listUnassignedClients(pool, captures), 300)
         };
@@ -478,12 +492,29 @@ export const forecastController = {
         if (!selected) return res.status(400).json({ error: 'El producto de Odoo ya no está disponible. Actualiza la página.' });
         productName = selected.name;
       }
+      if (source === 'manual') {
+        const names = await forecastModel.listManualProductNames();
+        const match = names.find((name) => productNameKey(name) === productNameKey(productName));
+        if (req.body.reuseManual === true) {
+          if (!match) return res.status(400).json({ error: 'Selecciona un producto manual del catálogo.' });
+          productName = match;
+        } else {
+          const catalog = await safe(odooService.getForecastProducts());
+          if (match || catalog?.some((item) => productNameKey(item.name) === productNameKey(productName))) {
+            return res.status(409).json({ error: 'Ya existe un producto con ese nombre. Selecciónalo del catálogo.' });
+          }
+        }
+      }
       const existing = await forecastModel.listClientProducts([Number(user.id)]);
+      if (source === 'manual' && existing.some((row) => row.source === 'manual' && Number(row.odoo_partner_id) === partnerId && productNameKey(row.product_name) === productNameKey(productName))) {
+        return res.status(409).json({ error: 'Ese producto ya está agregado al cliente.' });
+      }
       const allowed = await attachLinkedNames(user, [{ partnerId, amount: 0 }], existing.map((row) => ({ odoo_partner_id: row.odoo_partner_id, customer_name: '' })));
       if (allowed.error) return res.status(allowed.status).json({ error: allowed.error });
       const row = await forecastModel.createClientProduct({
         sellerUserId: Number(user.id), partnerId, source, odooProductId, productName,
-        uomCode: uom.code, uomName: uom.name, plantCode: plant.code, plantName: plant.name, createdBy: user.id
+        uomCode: uom.code, uomName: uom.name, plantCode: plant.code, plantName: plant.name, createdBy: user.id,
+        reuseManual: req.body.reuseManual === true, productNameKey
       });
       audit(res, { title: `Producto agregado al forecast de ${fullName(user)}`, entityId: row.id, details: { vendedorId: Number(user.id), clienteId: partnerId, origen: source } });
       res.status(201).json({ product: row, title: `${productName} agregado` });

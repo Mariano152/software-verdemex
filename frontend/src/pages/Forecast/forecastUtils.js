@@ -294,7 +294,9 @@ export const weekWithoutCommitment = (week) => !(Number(week?.whatIf) > 0);
  * 1) Pestañas por cuenta. «Registrar» solo para quien vende (cuenta vinculada con Odoo); «Resumen» para todos.
  * Por omisión: quien vende abre «Registrar»; el admin que no vende, «Resumen».
  */
-export const forecastTabs = ({ isSeller }) => (isSeller ? ['registrar', 'resumen', 'cantidades'] : ['resumen', 'cantidades']);
+export const forecastTabs = ({ isSeller, canViewQuantities }) => [
+  ...(isSeller ? ['registrar'] : []), 'resumen', ...(canViewQuantities ? ['cantidades'] : [])
+];
 export const pickTab = (tabs, requested) => (tabs.includes(requested) ? requested : tabs[0]);
 /** Qué muestra «Resumen»: el equipo (admin con forecast.view; si también vende, según el interruptor) o solo lo propio. */
 export const summaryShowsTeam = ({ canViewTeam, isSeller, scope = 'equipo' }) => Boolean(canViewTeam && (!isSeller || scope === 'equipo'));
