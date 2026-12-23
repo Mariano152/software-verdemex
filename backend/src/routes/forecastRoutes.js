@@ -19,6 +19,9 @@ router.get('/', forecastReadLimiter, forecastController.dashboard);
 // Capturas: solo las propias (el controlador ignora/rechaza otro vendedor).
 router.put('/forecast', forecastController.saveForecast);
 router.put('/what-if', forecastController.saveWhatIf);
+router.post('/client-products', forecastController.createClientProduct);
+router.put('/product-forecast', forecastController.saveProductForecast);
+router.put('/product-what-if', forecastController.saveProductWhatIf);
 // Cierre/apertura del mes y reaperturas individuales: solo forecast.manage.
 router.patch('/lock', manage, forecastController.setLock);
 router.get('/unlocks', manage, forecastController.listUnlocks);

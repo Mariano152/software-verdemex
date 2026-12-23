@@ -177,6 +177,20 @@ export const odooService = {
     return { customers: catalogCustomers(links), sellers: sellersCache.value };
   },
 
+  /** Productos vendibles para la captura detallada del Forecast. */
+  async getForecastProducts() {
+    const rows = await searchReadAll(
+      'product.product', [['active', '=', true], ['sale_ok', '=', true]],
+      ['name', 'default_code', 'uom_id'], 'name asc, id asc'
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      code: row.default_code || null,
+      odooUom: relation(row.uom_id)
+    }));
+  },
+
   /**
    * Vínculos vendedor-cliente para Forecast (consulta pesada: se guarda en caché 30 min).
    * - assigned: clientes cuyo vendedor asignado (res.partner.user_id) es el vendedor.

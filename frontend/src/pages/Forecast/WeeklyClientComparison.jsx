@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react';
+import { LuSearch } from 'react-icons/lu';
 import { isoWeekLabel, money } from './forecastUtils';
+
+const searchText = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 export default function WeeklyClientComparison({ clients = [], range, onRangeChange, disabled = false }) {
   const [conceptFilter, setConceptFilter] = useState('all');
+  const [clientSearch, setClientSearch] = useState('');
   const [from, setFrom] = useState(range?.from || '');
   const [to, setTo] = useState(range?.to || '');
   useEffect(() => { setFrom(range?.from || ''); setTo(range?.to || ''); }, [range?.from, range?.to]);
   const rows = clients.filter((client) => client.weeklyComparison?.length);
   if (!rows.length) return null;
+  const visibleRows = clientSearch ? rows.filter((client) => searchText(client.name).includes(searchText(clientSearch))) : rows;
   const weeks = range?.weeks || rows[0].weeklyComparison.map((week) => week.weekStart);
   return (
     <section className='fc-card fc-weekly-matrix' aria-labelledby='fc-weekly-matrix-title'>
@@ -26,17 +31,20 @@ export default function WeeklyClientComparison({ clients = [], range, onRangeCha
           <button type='submit' className='fc-btn fc-btn--primary fc-btn--sm' disabled={disabled || !from || !to || from > to || (from === range?.from && to === range?.to)}>Aplicar rango</button>
         </form>
       ) : null}
-      <div className='fc-weekly-filters' role='group' aria-label='Filtrar conceptos del comparativo semanal'>
-        <span>Mostrar por semana:</span>
-        {[['all', 'Todos'], ['actual', 'Actual'], ['forecast', 'Forecast'], ['whatIf', 'What-if']].map(([value, label]) => (
-          <button key={value} type='button' aria-pressed={conceptFilter === value} onClick={() => setConceptFilter(value)}>{label}</button>
-        ))}
+      <div className='fc-weekly-tools'>
+        <label className='fc-weekly-search'><span>Buscar cliente</span><span className='fc-weekly-search__box'><LuSearch aria-hidden='true' /><input type='search' value={clientSearch} onChange={(event) => setClientSearch(event.target.value)} placeholder='Nombre del cliente…' /></span></label>
+        <div className='fc-weekly-filters' role='group' aria-label='Filtrar conceptos del comparativo semanal'>
+          <span>Mostrar por semana:</span>
+          {[['all', 'Todos'], ['actual', 'Actual'], ['forecast', 'Forecast'], ['whatIf', 'What-if']].map(([value, label]) => (
+            <button key={value} type='button' aria-pressed={conceptFilter === value} onClick={() => setConceptFilter(value)}>{label}</button>
+          ))}
+        </div>
       </div>
       <div className='fc-table-wrap table-scroll' role='region' aria-label='Comparativo semanal por cliente' tabIndex={0}>
         <table className='fc-table fc-weekly-table'>
           <thead><tr><th scope='col'>Cliente / concepto</th>{weeks.map((week) => <th key={week} scope='col' title={week}>{isoWeekLabel(week)}</th>)}</tr></thead>
           <tbody>
-            {rows.map((client) => {
+            {visibleRows.map((client) => {
               const byWeek = new Map(client.weeklyComparison.map((item) => [item.weekStart, item]));
               const concepts = conceptFilter === 'all' ? ['actual', 'forecast', 'whatIf'] : [conceptFilter];
               return concepts.map((concept, index) => (
@@ -46,6 +54,7 @@ export default function WeeklyClientComparison({ clients = [], range, onRangeCha
                 </tr>
               ));
             })}
+            {!visibleRows.length ? <tr><td className='fc-weekly-no-results' colSpan={weeks.length + 1}>No encontramos clientes con “{clientSearch}”.</td></tr> : null}
           </tbody>
         </table>
       </div>

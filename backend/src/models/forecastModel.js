@@ -145,6 +145,91 @@ export const forecastModel = {
     return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
   },
 
+  async listClientProducts(sellerIds = null) {
+    const values = [];
+    const seller = sellerFilter('cp.seller_user_id', sellerIds, values);
+    const result = await query(
+      `SELECT cp.* FROM forecast_client_products cp
+       WHERE cp.active = TRUE ${seller}
+       ORDER BY cp.odoo_partner_id, cp.product_name`, values
+    );
+    return result.rows;
+  },
+
+  async createClientProduct({ sellerUserId, partnerId, source, odooProductId, productName, uomCode, uomName, createdBy }) {
+    const result = await query(
+      `INSERT INTO forecast_client_products
+       (seller_user_id,odoo_partner_id,source,odoo_product_id,product_name,uom_code,uom_name,created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       RETURNING *`,
+      [sellerUserId, partnerId, source, odooProductId, productName.slice(0, 300), uomCode, uomName.slice(0, 80), createdBy]
+    );
+    return result.rows[0];
+  },
+
+  async listProductForecasts(periodId, sellerIds = null) {
+    if (!periodId) return [];
+    const values = [periodId];
+    const seller = sellerFilter('cp.seller_user_id', sellerIds, values);
+    const result = await query(
+      `SELECT e.*, cp.seller_user_id, cp.odoo_partner_id, cp.source, cp.odoo_product_id,
+              cp.product_name, cp.uom_code, cp.uom_name
+       FROM forecast_product_entries e JOIN forecast_client_products cp ON cp.id=e.client_product_id
+       WHERE e.period_id=$1 ${seller}`, values
+    );
+    return result.rows;
+  },
+
+  async listProductWhatIfs(weekStart, sellerIds = null) {
+    const values = [weekStart];
+    const seller = sellerFilter('cp.seller_user_id', sellerIds, values);
+    const result = await query(
+      `SELECT w.*, cp.seller_user_id, cp.odoo_partner_id, cp.source, cp.odoo_product_id,
+              cp.product_name, cp.uom_code, cp.uom_name
+       FROM what_if_product_commitments w JOIN forecast_client_products cp ON cp.id=w.client_product_id
+       WHERE w.week_start=$1::date ${seller}`, values
+    );
+    return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
+  },
+
+  async upsertProductForecasts({ periodId, sellerUserId, entries, updatedBy }) {
+    return withTransaction(async (client) => {
+      const rows = [];
+      for (const entry of entries) {
+        const result = await client.query(
+          `INSERT INTO forecast_product_entries (period_id,client_product_id,quantity,amount,updated_by)
+           SELECT $1, cp.id, $4, $5, $6 FROM forecast_client_products cp
+           WHERE cp.id=$2 AND cp.seller_user_id=$3 AND cp.active=TRUE
+           ON CONFLICT (period_id,client_product_id) DO UPDATE
+           SET quantity=EXCLUDED.quantity, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+           RETURNING *`, [periodId, entry.clientProductId, sellerUserId, entry.quantity, entry.amount, updatedBy]
+        );
+        if (!result.rows[0]) throw Object.assign(new Error('Producto no disponible'), { status: 403 });
+        rows.push(result.rows[0]);
+      }
+      return rows;
+    });
+  },
+
+  async upsertProductWhatIfs({ sellerUserId, weekStart, entries, updatedBy }) {
+    return withTransaction(async (client) => {
+      const rows = [];
+      for (const entry of entries) {
+        const result = await client.query(
+          `INSERT INTO what_if_product_commitments (client_product_id,week_start,quantity,amount,updated_by)
+           SELECT cp.id, $3::date, $4, $5, $6 FROM forecast_client_products cp
+           WHERE cp.id=$1 AND cp.seller_user_id=$2 AND cp.active=TRUE
+           ON CONFLICT (client_product_id,week_start) DO UPDATE
+           SET quantity=EXCLUDED.quantity, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+           RETURNING *`, [entry.clientProductId, sellerUserId, weekStart, entry.quantity, entry.amount, updatedBy]
+        );
+        if (!result.rows[0]) throw Object.assign(new Error('Producto no disponible'), { status: 403 });
+        rows.push({ ...result.rows[0], week_start: toDateString(result.rows[0].week_start) });
+      }
+      return rows;
+    });
+  },
+
   // ---------- Reaperturas (tablas de la migración 041) ----------
 
   async listActiveForecastUnlocks(periodId, sellerIds = null) {

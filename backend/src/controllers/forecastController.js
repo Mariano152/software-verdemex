@@ -76,6 +76,49 @@ const minWeekFor = (today) => addDays(mondayOf(today), -7 * MAX_PAST_WEEKS);
 // Limita la lista enviada (el total se conserva) para no inflar la respuesta.
 const capList = (summary, max) => ({ ...summary, clients: summary.clients.slice(0, max), truncated: summary.clients.length > max });
 const ODOO_LINKS_ERROR = 'No pudimos verificar tus clientes en Odoo. Intenta de nuevo en unos minutos.';
+const UOMS = [
+  ['t', 'Toneladas'], ['kg', 'Kilogramos'], ['g', 'Gramos'], ['l', 'Litros'], ['ml', 'Mililitros'],
+  ['m3', 'Metros cúbicos'], ['pza', 'Piezas'], ['caja', 'Cajas'], ['saco', 'Sacos'],
+  ['tarima', 'Tarimas'], ['rollo', 'Rollos'], ['m', 'Metros'], ['otro', 'Otro']
+].map(([code, name]) => ({ code, name }));
+const productNumber = (value, decimals) => {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 && number <= 999999999999 ? Number(number.toFixed(decimals)) : null;
+};
+const normalizeProductEntries = (body) => {
+  if (!Array.isArray(body.entries) || !body.entries.length || body.entries.length > 500) return { error: 'Envía entre 1 y 500 productos' };
+  const entries = [];
+  for (const row of body.entries) {
+    const clientProductId = integer(row?.clientProductId);
+    const quantity = productNumber(row?.quantity, 6);
+    const amount = productNumber(row?.amount, 2);
+    if (!clientProductId || quantity === null || amount === null) return { error: 'Cada producto requiere cantidad y monto válidos, iguales o mayores a cero' };
+    entries.push({ clientProductId, quantity, amount });
+  }
+  return { entries };
+};
+const attachProducts = (block, products, forecastRows, whatIfRows) => {
+  if (!block?.clients) return block;
+  const sellerId = Number(block.sellerUserId);
+  const forecasts = new Map(forecastRows.filter((row) => Number(row.seller_user_id) === sellerId).map((row) => [Number(row.client_product_id), row]));
+  const whatIfs = new Map(whatIfRows.filter((row) => Number(row.seller_user_id) === sellerId).map((row) => [Number(row.client_product_id), row]));
+  const byClient = new Map();
+  products.filter((row) => Number(row.seller_user_id) === sellerId).forEach((row) => {
+    const forecast = forecasts.get(Number(row.id));
+    const whatIf = whatIfs.get(Number(row.id));
+    const item = {
+      id: Number(row.id), source: row.source, odooProductId: row.odoo_product_id ? Number(row.odoo_product_id) : null,
+      name: row.product_name, uomCode: row.uom_code, uomName: row.uom_name,
+      forecastQuantity: Number(forecast?.quantity) || 0, forecastAmount: Number(forecast?.amount) || 0, hasForecast: Boolean(forecast),
+      whatIfQuantity: Number(whatIf?.quantity) || 0, whatIfAmount: Number(whatIf?.amount) || 0, hasWhatIf: Boolean(whatIf)
+    };
+    const partnerId = Number(row.odoo_partner_id);
+    if (!byClient.has(partnerId)) byClient.set(partnerId, []);
+    byClient.get(partnerId).push(item);
+  });
+  block.clients.forEach((client) => { client.products = byClient.get(Number(client.partnerId)) || []; });
+  return block;
+};
 
 /**
  * Bitácora (middleware/auditLogger.js): resumen con el actor (lo agrega el logger), el vendedor afectado
@@ -182,9 +225,12 @@ export const forecastController = {
       } catch (error) {
         console.error('Forecast: catálogo sin Odoo:', error.message);
       }
+      const products = await safe(odooService.getForecastProducts());
       res.json({
         customers,
-        sellers: access.canViewTeam ? sellers : sellers.filter((row) => Number(row.id) === Number(req.authUser.id))
+        sellers: access.canViewTeam ? sellers : sellers.filter((row) => Number(row.id) === Number(req.authUser.id)),
+        products: products || [],
+        uoms: UOMS
       });
     } catch (error) { next(error); }
   },
@@ -233,7 +279,7 @@ export const forecastController = {
       const whatIfHistoryStart = addDays(weekStart, -21);
       const whatIfReadStart = whatIfHistoryStart < rangeWeeks[0] ? whatIfHistoryStart : rangeWeeks[0];
       const comparisonInvoiceTo = rangeTo > today ? today : rangeTo;
-      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices, historyForecasts, rangeWhatIf, comparisonInvoices] = await Promise.all([
+      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices, historyForecasts, rangeWhatIf, comparisonInvoices, clientProducts, productForecasts, productWhatIfs] = await Promise.all([
         forecastModel.listForecasts(period?.id, readIds),
         forecastModel.listWhatIf(monthWeeks[0], monthWeeks[monthWeeks.length - 1], readIds),
         forecastModel.listWhatIf(weekStart, weekStart, readIds),
@@ -243,7 +289,10 @@ export const forecastController = {
         safe(odooService.getInvoicesForRanges(invoiceRanges.list)),
         forecastModel.listForecastsBetween(historyStart < rangeFrom ? historyStart : rangeFrom, historyEnd, readIds),
         forecastModel.listWhatIf(whatIfReadStart, rangeWeeks[rangeWeeks.length - 1] > weekStart ? rangeWeeks[rangeWeeks.length - 1] : weekStart, readIds),
-        rangeFrom <= comparisonInvoiceTo ? safe(odooService.getInvoicesForRange({ from: rangeFrom, to: comparisonInvoiceTo })) : Promise.resolve({ orders: [] })
+        rangeFrom <= comparisonInvoiceTo ? safe(odooService.getInvoicesForRange({ from: rangeFrom, to: comparisonInvoiceTo })) : Promise.resolve({ orders: [] }),
+        forecastModel.listClientProducts(readIds),
+        forecastModel.listProductForecasts(period?.id, readIds),
+        forecastModel.listProductWhatIfs(weekStart, readIds)
       ]);
       const pool = links?.pool || new Map();
       const orders = invoices?.orders || [];
@@ -258,7 +307,7 @@ export const forecastController = {
       let mine = null;
       if (self) {
         const block = decorateHistory({
-          block: buildSellerBlock({ ...common, seller: self, includeClients: true }), seller: self,
+          block: attachProducts(buildSellerBlock({ ...common, seller: self, includeClients: true }), clientProducts, productForecasts, productWhatIfs), seller: self,
           historyForecasts, rangeWhatIf, rangeInvoices: comparisonInvoices?.orders || [], rangeWeeks, previousMonths, captureWeekStart: weekStart
         });
         mine = {
@@ -278,7 +327,7 @@ export const forecastController = {
         const single = scope.filtered;
         const blocks = team.map((seller) => ({
           ...decorateHistory({
-            block: buildSellerBlock({ ...common, seller, includeClients: true }), seller,
+            block: attachProducts(buildSellerBlock({ ...common, seller, includeClients: true }), clientProducts, productForecasts, productWhatIfs), seller,
             historyForecasts, rangeWhatIf, rangeInvoices: comparisonInvoices?.orders || [], rangeWeeks, previousMonths, captureWeekStart: weekStart
           }),
           activeUnlocks: {
@@ -375,6 +424,84 @@ export const forecastController = {
       const rows = await forecastModel.upsertWhatIfs({ sellerUserId: Number(user.id), weekStart, entries: named.entries, updatedBy: user.id });
       audit(res, { title: `What-if semana ${weekStart} de ${fullName(user)}: ${rows.length} cliente(s)`, details: { vendedor: fullName(user), vendedorId: Number(user.id), semana: weekStart, clientes: rows.length } });
       res.json({ entries: rows, entry: rows[0], title: `What-if semana ${weekStart}: ${rows.length} cliente(s)` });
+    } catch (error) { next(error); }
+  },
+
+  async createClientProduct(req, res, next) {
+    try {
+      const user = req.authUser;
+      if (!req.forecastAccess.isSeller) return res.status(403).json({ error: 'Tu cuenta no está vinculada con un vendedor de Odoo.' });
+      const partnerId = integer(req.body.partnerId);
+      const source = req.body.source === 'odoo' ? 'odoo' : req.body.source === 'manual' ? 'manual' : null;
+      const odooProductId = source === 'odoo' ? integer(req.body.odooProductId) : null;
+      let productName = String(req.body.productName || '').trim();
+      const uom = UOMS.find((item) => item.code === req.body.uomCode);
+      if (!partnerId || !source || !productName || productName.length > 300 || !uom || (source === 'odoo' && !odooProductId)) {
+        return res.status(400).json({ error: 'Selecciona un producto y una unidad de medida válidos' });
+      }
+      if (source === 'odoo') {
+        const catalog = await safe(odooService.getForecastProducts());
+        const selected = catalog?.find((item) => Number(item.id) === odooProductId);
+        if (!selected) return res.status(400).json({ error: 'El producto de Odoo ya no está disponible. Actualiza la página.' });
+        productName = selected.name;
+      }
+      const existing = await forecastModel.listClientProducts([Number(user.id)]);
+      const allowed = await attachLinkedNames(user, [{ partnerId, amount: 0 }], existing.map((row) => ({ odoo_partner_id: row.odoo_partner_id, customer_name: '' })));
+      if (allowed.error) return res.status(allowed.status).json({ error: allowed.error });
+      const row = await forecastModel.createClientProduct({
+        sellerUserId: Number(user.id), partnerId, source, odooProductId, productName,
+        uomCode: uom.code, uomName: uom.name, createdBy: user.id
+      });
+      audit(res, { title: `Producto agregado al forecast de ${fullName(user)}`, entityId: row.id, details: { vendedorId: Number(user.id), clienteId: partnerId, origen: source } });
+      res.status(201).json({ product: row, title: `${productName} agregado` });
+    } catch (error) {
+      if (error.code === '23505') return res.status(409).json({ error: 'Ese producto ya está agregado al cliente' });
+      next(error);
+    }
+  },
+
+  async saveProductForecast(req, res, next) {
+    try {
+      const normalized = normalizeProductEntries(req.body);
+      if (normalized.error) return res.status(400).json({ error: normalized.error });
+      const year = integer(req.body.year), month = integer(req.body.month), today = mexicoDate();
+      const periodError = periodWindowError(year, month, today, 'write');
+      if (periodError) return res.status(400).json({ error: periodError });
+      const user = req.authUser;
+      const found = await forecastModel.findPeriod(year, month);
+      const unlocks = found ? await forecastModel.listActiveForecastUnlocks(found.id, [Number(user.id)]) : [];
+      const state = forecastEditState({ period: found, unlocks, ended: isPastMonth(year, month, today) });
+      if (!state.editable) return res.status(409).json({ error: 'El forecast de este mes está cerrado.' });
+      const period = found || await forecastModel.getOrCreatePeriod(year, month);
+      const rows = await forecastModel.upsertProductForecasts({ periodId: period.id, sellerUserId: Number(user.id), entries: normalized.entries, updatedBy: user.id });
+      // El detalle por producto es la fuente del total monetario del cliente.
+      const all = await forecastModel.listProductForecasts(period.id, [Number(user.id)]);
+      const totals = new Map();
+      all.forEach((row) => totals.set(Number(row.odoo_partner_id), (totals.get(Number(row.odoo_partner_id)) || 0) + (Number(row.amount) || 0)));
+      const named = await attachLinkedNames(user, [...totals].map(([partnerId, amount]) => ({ partnerId, amount })), []);
+      if (!named.error && named.entries.length) await forecastModel.upsertForecasts({ periodId: period.id, sellerUserId: Number(user.id), entries: named.entries, updatedBy: user.id });
+      res.json({ entries: rows, title: `${rows.length} producto(s) guardados` });
+    } catch (error) { next(error); }
+  },
+
+  async saveProductWhatIf(req, res, next) {
+    try {
+      const normalized = normalizeProductEntries(req.body);
+      if (normalized.error) return res.status(400).json({ error: normalized.error });
+      const weekStart = String(req.body.weekStart || ''), today = mexicoDate();
+      const weekError = weekWindowError(weekStart, today);
+      if (weekError) return res.status(400).json({ error: weekError });
+      const user = req.authUser;
+      const unlocks = await forecastModel.listActiveWhatIfUnlocks([Number(user.id)], weekStart);
+      const state = whatIfEditState({ weekStart, today, unlocks });
+      if (!state.editable) return res.status(409).json({ error: 'Esta semana no está abierta para captura.' });
+      const rows = await forecastModel.upsertProductWhatIfs({ sellerUserId: Number(user.id), weekStart, entries: normalized.entries, updatedBy: user.id });
+      const all = await forecastModel.listProductWhatIfs(weekStart, [Number(user.id)]);
+      const totals = new Map();
+      all.forEach((row) => totals.set(Number(row.odoo_partner_id), (totals.get(Number(row.odoo_partner_id)) || 0) + (Number(row.amount) || 0)));
+      const named = await attachLinkedNames(user, [...totals].map(([partnerId, amount]) => ({ partnerId, amount })), []);
+      if (!named.error && named.entries.length) await forecastModel.upsertWhatIfs({ sellerUserId: Number(user.id), weekStart, entries: named.entries, updatedBy: user.id });
+      res.json({ entries: rows, title: `${rows.length} producto(s) guardados` });
     } catch (error) { next(error); }
   },
 

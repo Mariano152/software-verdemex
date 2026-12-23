@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { LuArrowDown, LuChevronDown, LuCircleCheck, LuLock, LuSave, LuSearch, LuUndo2, LuUsers } from 'react-icons/lu';
+import { LuArrowDown, LuChevronDown, LuCircleCheck, LuLock, LuPlus, LuSave, LuSearch, LuUndo2, LuUsers } from 'react-icons/lu';
 import { ProgressBar, StatusPill } from './ForecastBits';
 import { amountPreview, dateTimeLabel, dirtyEntries, filterClients, formatAmountInput, isClientMissing, isoWeekLabel, money, monthName, pctLabel, searchPool, settleDraft, sortClientsByCurrentReal, weekLabel } from './forecastUtils';
 
@@ -13,7 +13,7 @@ const PAGE = 50;
  * Captura propia del vendedor: resumen con lo que falta primero, forecast del mes y what-if de la semana,
  * clientes sin asignación (abiertos a todos) y una barra de guardado fija.
  */
-export default function MyCapture({ data, mine, captureAs, week, weekOptions, onWeekChange, onSave, saving, mode, onModeChange, onDirtyChange }) {
+export default function MyCapture({ data, mine, captureAs, week, weekOptions, onWeekChange, onSave, saving, mode, onModeChange, onDirtyChange, productCatalog, onAddProduct, onSaveProducts }) {
   const [filter, setFilter] = useState(() => ((mine.clients || []).some((c) => isClientMissing(c, MODES[mode].has)) ? 'missing' : 'all'));
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState({ forecast: {}, whatif: {} });
@@ -218,7 +218,8 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
                 return (
                   <ClientRow key={client.partnerId} client={client} mode={mode} monthLabel={monthLabel} week={week}
                     value={value !== undefined ? value : saved} onDraft={onDraft} onSettle={onSettle} readOnly={!editable || saving} hideStatus={hideStatus}
-                    invalid={invalid.includes(client.partnerId)} dirty={value !== undefined && value.trim() !== '' && value !== saved} />
+                    invalid={invalid.includes(client.partnerId)} dirty={value !== undefined && value.trim() !== '' && value !== saved}
+                    productCatalog={productCatalog} onAddProduct={onAddProduct} onSaveProducts={onSaveProducts} />
                 );
               })}
             </ul>
@@ -251,7 +252,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   );
 }
 
-const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus }) {
+const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus, productCatalog, onAddProduct, onSaveProducts }) {
   const rowId = useId();
   const inputId = `${rowId}-input`;
   const nameId = `${rowId}-name`;
@@ -293,9 +294,85 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
           {(client.whatIfHistory || []).map((item) => <span key={item.weekStart}><small>{isoWeekLabel(item.weekStart)}</small><b className='fc-num'>{money(item.amount)}</b></span>)}
         </div>
       )}
+      <ProductCapture client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
+        onAddProduct={onAddProduct} onSaveProducts={onSaveProducts} />
     </li>
   );
 });
+
+function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, onSaveProducts }) {
+  const products = client.products || [];
+  const [open, setOpen] = useState(products.length > 0);
+  const [adding, setAdding] = useState(false);
+  const [source, setSource] = useState('odoo');
+  const [odooId, setOdooId] = useState('');
+  const [manualName, setManualName] = useState('');
+  const [uomCode, setUomCode] = useState('');
+  const [values, setValues] = useState({});
+  const [error, setError] = useState('');
+  const field = mode === 'forecast' ? 'forecast' : 'whatIf';
+  const valueFor = (product, key) => values[product.id]?.[key] ?? String(product[`${field}${key === 'quantity' ? 'Quantity' : 'Amount'}`] || '');
+  const update = (id, key, value) => setValues((current) => ({ ...current, [id]: { ...current[id], [key]: value } }));
+  const add = async () => {
+    const selected = (catalog.products || []).find((item) => Number(item.id) === Number(odooId));
+    const productName = source === 'odoo' ? selected?.name : manualName.trim();
+    if (!productName || !uomCode) { setError('Selecciona o escribe el producto y elige su UDM.'); return; }
+    const ok = await onAddProduct({ partnerId: client.partnerId, source, odooProductId: source === 'odoo' ? Number(odooId) : undefined, productName, uomCode });
+    if (ok) { setAdding(false); setOdooId(''); setManualName(''); setUomCode(''); setError(''); }
+  };
+  const save = async () => {
+    const decimal = /^\d+(\.\d{1,6})?$/;
+    const money = /^\d+(\.\d{1,2})?$/;
+    const numeric = (value) => {
+      const text = String(value || '').trim().replace(/[$\s]/g, '');
+      return text.includes(',') && !text.includes('.') && /^\d+,\d+$/.test(text) ? text.replace(',', '.') : text.replace(/,/g, '');
+    };
+    const entries = products.filter((product) => values[product.id]).map((product) => ({
+      clientProductId: product.id,
+      quantity: numeric(valueFor(product, 'quantity')), amount: numeric(valueFor(product, 'amount'))
+    }));
+    if (!entries.length) return;
+    if (entries.some((entry) => !decimal.test(entry.quantity) || !money.test(entry.amount))) {
+      setError('Captura una cantidad decimal y un monto válidos en cada producto modificado.'); return;
+    }
+    const ok = await onSaveProducts(mode, entries.map((entry) => ({ ...entry, quantity: Number(entry.quantity), amount: Number(entry.amount) })));
+    if (ok) { setValues({}); setError(''); }
+  };
+  return (
+    <div className='fc-products'>
+      <button type='button' className='fc-products__toggle' onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        <span>Productos y cantidades <b>{products.length}</b></span><LuChevronDown aria-hidden='true' />
+      </button>
+      {open ? <div className='fc-products__body'>
+        {products.map((product) => <div className='fc-product' key={product.id}>
+          <div className='fc-product__name'><strong>{product.name}</strong><small>{product.source === 'manual' ? 'Manual' : 'Odoo'} · {product.uomName}</small></div>
+          <label><span>Cantidad ({product.uomName})</span><input inputMode='decimal' value={valueFor(product, 'quantity')} readOnly={readOnly}
+            placeholder='0.000' onChange={(event) => update(product.id, 'quantity', event.target.value)} /></label>
+          <label><span>Monto (MXN)</span><input inputMode='decimal' value={valueFor(product, 'amount')} readOnly={readOnly}
+            placeholder='0.00' onChange={(event) => update(product.id, 'amount', event.target.value)} /></label>
+        </div>)}
+        {!products.length ? <p className='fc-help'>Agrega los productos que compra este cliente para capturar sus cantidades.</p> : null}
+        {error ? <p className='fc-input-error' role='alert'>{error}</p> : null}
+        {adding ? <div className='fc-product-add'>
+          <div className='fc-segment' role='group' aria-label='Origen del producto'>
+            <button type='button' aria-pressed={source === 'odoo'} onClick={() => setSource('odoo')}>Odoo</button>
+            <button type='button' aria-pressed={source === 'manual'} onClick={() => setSource('manual')}>Manual</button>
+          </div>
+          {source === 'odoo' ? <label><span>Producto</span><select value={odooId} onChange={(event) => setOdooId(event.target.value)}><option value=''>Seleccionar producto…</option>
+            {(catalog.products || []).map((product) => <option key={product.id} value={product.id}>{product.code ? `${product.code} · ` : ''}{product.name}</option>)}</select></label>
+            : <label><span>Nombre del producto</span><input value={manualName} maxLength={300} onChange={(event) => setManualName(event.target.value)} placeholder='Nombre del producto' /></label>}
+          <label><span>Unidad de medida</span><select value={uomCode} onChange={(event) => setUomCode(event.target.value)}><option value=''>Seleccionar UDM…</option>
+            {(catalog.uoms || []).map((uom) => <option key={uom.code} value={uom.code}>{uom.name}</option>)}</select></label>
+          <div className='fc-product-add__actions'><button type='button' className='fc-btn fc-btn--ghost' onClick={() => setAdding(false)}>Cancelar</button><button type='button' className='fc-btn fc-btn--primary' onClick={add}>Agregar</button></div>
+        </div> : null}
+        <div className='fc-products__actions'>
+          {!adding ? <button type='button' className='fc-btn fc-btn--ghost' disabled={readOnly} onClick={() => setAdding(true)}><LuPlus /> Agregar producto</button> : null}
+          {Object.keys(values).length ? <button type='button' className='fc-btn fc-btn--primary' disabled={readOnly} onClick={save}><LuSave /> Guardar productos</button> : null}
+        </div>
+      </div> : null}
+    </div>
+  );
+}
 
 function UnassignedPool({ pool, mode, drafts, onDraft, onSettle, readOnly, invalid, monthLabel }) {
   const [search, setSearch] = useState('');

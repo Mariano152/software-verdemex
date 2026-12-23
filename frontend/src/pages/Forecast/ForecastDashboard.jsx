@@ -6,7 +6,7 @@ import useDesktopViewport from '../../hooks/useDesktopViewport';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import { NotificationModal } from '../../components/Notifications/NotificationModal';
-import { getForecast, grantUnlock, revokeUnlock, saveForecast, saveWhatIf, setForecastLock } from './forecastApi';
+import { createClientProduct, getForecast, getForecastCatalog, grantUnlock, revokeUnlock, saveForecast, saveProductForecast, saveProductWhatIf, saveWhatIf, setForecastLock } from './forecastApi';
 import { READ_WINDOW, forecastTabs, monthName, periodAllowed, pickTab, sessionChangedFor, summaryShowsTeam, weekLabel, weekOptionsFor } from './forecastUtils';
 import MyCapture from './MyCapture';
 import TeamView from './TeamView';
@@ -49,6 +49,7 @@ export default function ForecastDashboard() {
   const [dirty, setDirty] = useState(false);
   // Fuera de MyCapture: al cambiar de semana se vuelve a montar y no debe regresar a la pestaña de forecast.
   const [captureMode, setCaptureMode] = useState('forecast');
+  const [productCatalog, setProductCatalog] = useState({ products: [], uoms: [] });
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -67,6 +68,7 @@ export default function ForecastDashboard() {
   }, [year, month, sellerFilter, week, rangeFrom, rangeTo]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { getForecastCatalog().then(setProductCatalog).catch(() => {}); }, []);
   useEffect(() => {
     // Los errores se quedan hasta que la persona los cierre; solo los avisos de éxito se van solos.
     if (!toast || toast.type === 'error') return undefined;
@@ -109,6 +111,33 @@ export default function ForecastDashboard() {
       return true;
     } catch (saveError) {
       notify('error', 'No se guardó', saveError.message);
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  const handleAddProduct = async (payload) => {
+    setBusy(true);
+    try {
+      await createClientProduct(payload);
+      notify('success', 'Producto agregado', 'Ya puedes capturar su cantidad y monto.');
+      await load();
+      return true;
+    } catch (addError) {
+      notify('error', 'No se agregó el producto', addError.message);
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  const handleSaveProducts = async (mode, entries) => {
+    setBusy(true);
+    try {
+      if (mode === 'forecast') await saveProductForecast({ year, month, entries });
+      else await saveProductWhatIf({ weekStart: data.week.start, entries });
+      notify('success', 'Productos guardados', `${entries.length} producto${entries.length === 1 ? '' : 's'} actualizado${entries.length === 1 ? '' : 's'}.`);
+      await load();
+      return true;
+    } catch (productError) {
+      notify('error', 'No se guardaron los productos', productError.message);
       return false;
     } finally { setBusy(false); }
   };
@@ -283,7 +312,8 @@ export default function ForecastDashboard() {
           <div id='fc-tabpanel' role='tabpanel' aria-labelledby={`fc-tab-${tab}`}>
             {tab === 'registrar' && data.mine && !sessionChanged ? (
               <MyCapture key={`${data.period.year}-${data.period.month}-${data.week.start}`} data={data} mine={data.mine} captureAs={data.mine.name} week={data.week}
-                weekOptions={weekOptions} onWeekChange={setWeek} onSave={handleSave} saving={busy} mode={captureMode} onModeChange={setCaptureMode} onDirtyChange={setDirty} />
+                weekOptions={weekOptions} onWeekChange={setWeek} onSave={handleSave} saving={busy} mode={captureMode} onModeChange={setCaptureMode} onDirtyChange={setDirty}
+                productCatalog={productCatalog} onAddProduct={handleAddProduct} onSaveProducts={handleSaveProducts} />
             ) : null}
             {tab === 'registrar' && !data.mine ? (
               <PageState boxed title='Tu cuenta no tiene clientes para capturar' text='Pide a un administrador que vincule tu cuenta con tu usuario de vendedor en Odoo.' />
