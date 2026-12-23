@@ -20,8 +20,10 @@ router.get('/', forecastReadLimiter, forecastController.dashboard);
 router.put('/forecast', forecastController.saveForecast);
 router.put('/what-if', forecastController.saveWhatIf);
 router.post('/client-products', forecastController.createClientProduct);
+router.patch('/client-products/:id/plant', forecastController.setClientProductPlant);
 router.put('/product-forecast', forecastController.saveProductForecast);
 router.put('/product-what-if', forecastController.saveProductWhatIf);
+router.put('/plant-target', manage, forecastController.savePlantTarget);
 // Cierre/apertura del mes y reaperturas individuales: solo forecast.manage.
 router.patch('/lock', manage, forecastController.setLock);
 router.get('/unlocks', manage, forecastController.listUnlocks);

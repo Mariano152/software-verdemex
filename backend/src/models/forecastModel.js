@@ -149,20 +149,51 @@ export const forecastModel = {
     const values = [];
     const seller = sellerFilter('cp.seller_user_id', sellerIds, values);
     const result = await query(
-      `SELECT cp.* FROM forecast_client_products cp
+      `SELECT cp.*, pp.plant_code, pp.plant_name FROM forecast_client_products cp
+       LEFT JOIN forecast_client_product_plants pp ON pp.client_product_id=cp.id
        WHERE cp.active = TRUE ${seller}
        ORDER BY cp.odoo_partner_id, cp.product_name`, values
     );
     return result.rows;
   },
 
-  async createClientProduct({ sellerUserId, partnerId, source, odooProductId, productName, uomCode, uomName, createdBy }) {
+  async createClientProduct({ sellerUserId, partnerId, source, odooProductId, productName, uomCode, uomName, plantCode, plantName, createdBy }) {
+    return withTransaction(async (client) => {
+      const result = await client.query(
+        `INSERT INTO forecast_client_products
+         (seller_user_id,odoo_partner_id,source,odoo_product_id,product_name,uom_code,uom_name,created_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [sellerUserId, partnerId, source, odooProductId, productName.slice(0, 300), uomCode, uomName.slice(0, 80), createdBy]
+      );
+      await client.query('INSERT INTO forecast_client_product_plants (client_product_id,plant_code,plant_name) VALUES ($1,$2,$3)', [result.rows[0].id, plantCode, plantName.slice(0, 200)]);
+      return { ...result.rows[0], plant_code: plantCode, plant_name: plantName };
+    });
+  },
+
+  async setClientProductPlant({ id, sellerUserId, plantCode, plantName }) {
     const result = await query(
-      `INSERT INTO forecast_client_products
-       (seller_user_id,odoo_partner_id,source,odoo_product_id,product_name,uom_code,uom_name,created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO forecast_client_product_plants (client_product_id,plant_code,plant_name)
+       SELECT cp.id,$3,$4 FROM forecast_client_products cp WHERE cp.id=$1 AND cp.seller_user_id=$2 AND cp.active=TRUE
+       ON CONFLICT (client_product_id) DO UPDATE SET plant_code=EXCLUDED.plant_code,plant_name=EXCLUDED.plant_name,updated_at=NOW()
        RETURNING *`,
-      [sellerUserId, partnerId, source, odooProductId, productName.slice(0, 300), uomCode, uomName.slice(0, 80), createdBy]
+      [id, sellerUserId, plantCode, plantName]
+    );
+    return result.rows[0] || null;
+  },
+
+  async listPlantTargets(periodId) {
+    if (!periodId) return [];
+    const result = await query('SELECT * FROM forecast_plant_targets WHERE period_id=$1 ORDER BY plant_name,uom_name', [periodId]);
+    return result.rows;
+  },
+
+  async upsertPlantTarget({ periodId, plantCode, plantName, uomCode, uomName, quantity, updatedBy }) {
+    const result = await query(
+      `INSERT INTO forecast_plant_targets (period_id,plant_code,plant_name,uom_code,uom_name,quantity,updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (period_id,plant_code,uom_code) DO UPDATE
+       SET plant_name=EXCLUDED.plant_name,uom_name=EXCLUDED.uom_name,quantity=EXCLUDED.quantity,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+       RETURNING *`, [periodId, plantCode, plantName, uomCode, uomName, quantity, updatedBy]
     );
     return result.rows[0];
   },

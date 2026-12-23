@@ -8,10 +8,12 @@ import { barScale, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, w
  * nombre junto a la cantidad, así no depende solo del color.
  */
 const SERIES = {
+  target: { label: 'Meta', className: 'is-target' },
   forecast: { label: 'Forecast', className: 'is-forecast' },
   whatIf: { label: 'What-if', className: 'is-whatif' },
   real: { label: 'Actual', className: 'is-real' }
 };
+const quantity = (value) => new Intl.NumberFormat('es-MX', { maximumFractionDigits: 6 }).format(Number(value) || 0);
 
 function ChartCard({ id, title, help, legend, legendWide = false, children, empty }) {
   return (
@@ -79,6 +81,30 @@ export function ForecastVsRealChart({ totals }) {
             <span>Delta real − forecast</span><strong className='fc-num'>{signedMoney(delta)}</strong>
             <small>{pctActual !== null ? `${pctLabel(pctActual)} de avance` : 'Sin forecast capturado'}</small>
           </div>
+        </div>
+      </ChartFrame>
+    </ChartCard>
+  );
+}
+
+/** Cantidad planeada por planta: meta de capacidad contra Forecast, sin mezclar UDM. */
+export function PlantCapacityChart({ rows = [] }) {
+  const hasData = rows.some((row) => row.target > 0 || row.forecast > 0);
+  return (
+    <ChartCard id='fc-ch-plants' title='Cantidad por planta: meta vs Forecast'
+      help='Compara la cantidad que se desea producir en cada planta con lo solicitado en el Forecast. Cada UDM se presenta por separado.'
+      legend={['target', 'forecast']} empty={hasData ? null : 'Configura metas por planta y captura cantidades de productos para generar esta gráfica.'}>
+      <ChartFrame title='Meta y Forecast por planta' designWidth={560}>
+        <div className='fc-plant-chart' role='img' aria-label={rows.map((row) => `${row.plantName}: meta ${quantity(row.target)} ${row.uomName}, forecast ${quantity(row.forecast)} ${row.uomName}`).join('. ')}>
+          {rows.map((row) => {
+            const max = Math.max(row.target, row.forecast, 1);
+            return <div className='fc-plant-chart__row' key={`${row.plantCode}-${row.uomCode}`}>
+              <header><strong>{row.plantName}</strong><small>{row.uomName} · {row.utilization === null ? 'Sin meta' : `${pctLabel(row.utilization)} utilizado`}</small></header>
+              <div className='fc-bars__line'><i className='is-target' style={{ width: `${(row.target / max) * 100}%` }} /><small><b>Meta</b> {quantity(row.target)} {row.uomName}</small></div>
+              <div className='fc-bars__line'><i className='is-forecast' style={{ width: `${(row.forecast / max) * 100}%` }} /><small><b>Forecast</b> {quantity(row.forecast)} {row.uomName}</small></div>
+              <p className={row.available >= 0 ? 'is-good' : 'is-bad'}>{row.available >= 0 ? 'Disponible' : 'Excede la meta'}: <b>{quantity(Math.abs(row.available))} {row.uomName}</b></p>
+            </div>;
+          })}
         </div>
       </ChartFrame>
     </ChartCard>

@@ -6,7 +6,7 @@ import useDesktopViewport from '../../hooks/useDesktopViewport';
 import { useConfirmDialog } from '../../context/confirmDialogContext';
 import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import { NotificationModal } from '../../components/Notifications/NotificationModal';
-import { createClientProduct, getForecast, getForecastCatalog, grantUnlock, revokeUnlock, saveForecast, saveProductForecast, saveProductWhatIf, saveWhatIf, setForecastLock } from './forecastApi';
+import { createClientProduct, getForecast, getForecastCatalog, grantUnlock, revokeUnlock, saveForecast, savePlantTarget, saveProductForecast, saveProductWhatIf, saveWhatIf, setClientProductPlant, setForecastLock } from './forecastApi';
 import { READ_WINDOW, forecastTabs, monthName, periodAllowed, pickTab, sessionChangedFor, summaryShowsTeam, weekLabel, weekOptionsFor } from './forecastUtils';
 import MyCapture from './MyCapture';
 import TeamView from './TeamView';
@@ -49,7 +49,7 @@ export default function ForecastDashboard() {
   const [dirty, setDirty] = useState(false);
   // Fuera de MyCapture: al cambiar de semana se vuelve a montar y no debe regresar a la pestaña de forecast.
   const [captureMode, setCaptureMode] = useState('forecast');
-  const [productCatalog, setProductCatalog] = useState({ products: [], uoms: [] });
+  const [productCatalog, setProductCatalog] = useState({ products: [], uoms: [], plants: [] });
   const requestRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -140,6 +140,20 @@ export default function ForecastDashboard() {
       notify('error', 'No se guardaron los productos', productError.message);
       return false;
     } finally { setBusy(false); }
+  };
+
+  const handleSetProductPlant = async (id, plantCode) => {
+    setBusy(true);
+    try { await setClientProductPlant(id, { plantCode }); await load(); return true; }
+    catch (plantError) { notify('error', 'No se guardó la planta', plantError.message); return false; }
+    finally { setBusy(false); }
+  };
+
+  const handleSavePlantTarget = async (target) => {
+    setBusy(true);
+    try { await savePlantTarget({ year, month, ...target }); notify('success', 'Meta guardada', 'La gráfica por planta fue actualizada.'); await load(); return true; }
+    catch (targetError) { notify('error', 'No se guardó la meta', targetError.message); return false; }
+    finally { setBusy(false); }
   };
 
   const applyLock = async (locking) => {
@@ -313,14 +327,15 @@ export default function ForecastDashboard() {
             {tab === 'registrar' && data.mine && !sessionChanged ? (
               <MyCapture key={`${data.period.year}-${data.period.month}-${data.week.start}`} data={data} mine={data.mine} captureAs={data.mine.name} week={data.week}
                 weekOptions={weekOptions} onWeekChange={setWeek} onSave={handleSave} saving={busy} mode={captureMode} onModeChange={setCaptureMode} onDirtyChange={setDirty}
-                productCatalog={productCatalog} onAddProduct={handleAddProduct} onSaveProducts={handleSaveProducts} />
+                productCatalog={productCatalog} onAddProduct={handleAddProduct} onSetProductPlant={handleSetProductPlant} onSaveProducts={handleSaveProducts} />
             ) : null}
             {tab === 'registrar' && !data.mine ? (
               <PageState boxed title='Tu cuenta no tiene clientes para capturar' text='Pide a un administrador que vincule tu cuenta con tu usuario de vendedor en Odoo.' />
             ) : null}
             {showTeam && data.team ? (
               <TeamView data={data} onSelectSeller={setSellerFilter} onToggleLock={toggleLock} busy={busy} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading}
-                onOpenReopen={(preset) => setReopen({ sellerUserId: preset.sellerUserId, type: preset.type, key: Date.now() })} onRevoke={handleRevoke} />
+                onOpenReopen={(preset) => setReopen({ sellerUserId: preset.sellerUserId, type: preset.type, key: Date.now() })} onRevoke={handleRevoke}
+                productCatalog={productCatalog} onSavePlantTarget={handleSavePlantTarget} />
             ) : null}
             {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading} /> : null}
           </div>

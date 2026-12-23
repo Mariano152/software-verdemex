@@ -108,7 +108,7 @@ const attachProducts = (block, products, forecastRows, whatIfRows) => {
     const whatIf = whatIfs.get(Number(row.id));
     const item = {
       id: Number(row.id), source: row.source, odooProductId: row.odoo_product_id ? Number(row.odoo_product_id) : null,
-      name: row.product_name, uomCode: row.uom_code, uomName: row.uom_name,
+      name: row.product_name, uomCode: row.uom_code, uomName: row.uom_name, plantCode: row.plant_code || null, plantName: row.plant_name || null,
       forecastQuantity: Number(forecast?.quantity) || 0, forecastAmount: Number(forecast?.amount) || 0, hasForecast: Boolean(forecast),
       whatIfQuantity: Number(whatIf?.quantity) || 0, whatIfAmount: Number(whatIf?.amount) || 0, hasWhatIf: Boolean(whatIf)
     };
@@ -118,6 +118,27 @@ const attachProducts = (block, products, forecastRows, whatIfRows) => {
   });
   block.clients.forEach((client) => { client.products = byClient.get(Number(client.partnerId)) || []; });
   return block;
+};
+const plantSummary = (products, forecastRows, targets, sellerIds = null) => {
+  const allowed = sellerIds ? new Set(sellerIds.map(Number)) : null;
+  const productById = new Map(products.map((row) => [Number(row.id), row]));
+  const grouped = new Map();
+  const ensure = (plantCode, plantName, uomCode, uomName) => {
+    const key = `${plantCode}:${uomCode}`;
+    if (!grouped.has(key)) grouped.set(key, { plantCode, plantName, uomCode, uomName, target: 0, forecast: 0, products: [] });
+    return grouped.get(key);
+  };
+  targets.forEach((row) => { const item = ensure(row.plant_code, row.plant_name, row.uom_code, row.uom_name); item.target = Number(row.quantity) || 0; });
+  forecastRows.forEach((row) => {
+    if (allowed && !allowed.has(Number(row.seller_user_id))) return;
+    const product = productById.get(Number(row.client_product_id));
+    if (!product?.plant_code) return;
+    const item = ensure(product.plant_code, product.plant_name, product.uom_code, product.uom_name);
+    item.forecast += Number(row.quantity) || 0;
+    item.products.push({ name: product.product_name, quantity: Number(row.quantity) || 0, clientId: Number(product.odoo_partner_id) });
+  });
+  return [...grouped.values()].map((row) => ({ ...row, available: row.target - row.forecast, utilization: row.target > 0 ? (row.forecast / row.target) * 100 : null }))
+    .sort((a, b) => a.plantName.localeCompare(b.plantName, 'es') || a.uomName.localeCompare(b.uomName, 'es'));
 };
 
 /**
@@ -225,11 +246,12 @@ export const forecastController = {
       } catch (error) {
         console.error('Forecast: catálogo sin Odoo:', error.message);
       }
-      const products = await safe(odooService.getForecastProducts());
+      const [products, plants] = await Promise.all([safe(odooService.getForecastProducts()), safe(odooService.getForecastPlants())]);
       res.json({
         customers,
         sellers: access.canViewTeam ? sellers : sellers.filter((row) => Number(row.id) === Number(req.authUser.id)),
         products: products || [],
+        plants: plants || [],
         uoms: UOMS
       });
     } catch (error) { next(error); }
@@ -279,7 +301,7 @@ export const forecastController = {
       const whatIfHistoryStart = addDays(weekStart, -21);
       const whatIfReadStart = whatIfHistoryStart < rangeWeeks[0] ? whatIfHistoryStart : rangeWeeks[0];
       const comparisonInvoiceTo = rangeTo > today ? today : rangeTo;
-      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices, historyForecasts, rangeWhatIf, comparisonInvoices, clientProducts, productForecasts, productWhatIfs] = await Promise.all([
+      const [forecasts, whatIfMonth, whatIfWeek, forecastUnlocks, whatIfUnlocks, links, invoices, historyForecasts, rangeWhatIf, comparisonInvoices, clientProducts, productForecasts, productWhatIfs, plantTargets] = await Promise.all([
         forecastModel.listForecasts(period?.id, readIds),
         forecastModel.listWhatIf(monthWeeks[0], monthWeeks[monthWeeks.length - 1], readIds),
         forecastModel.listWhatIf(weekStart, weekStart, readIds),
@@ -292,7 +314,8 @@ export const forecastController = {
         rangeFrom <= comparisonInvoiceTo ? safe(odooService.getInvoicesForRange({ from: rangeFrom, to: comparisonInvoiceTo })) : Promise.resolve({ orders: [] }),
         forecastModel.listClientProducts(readIds),
         forecastModel.listProductForecasts(period?.id, readIds),
-        forecastModel.listProductWhatIfs(weekStart, readIds)
+        forecastModel.listProductWhatIfs(weekStart, readIds),
+        forecastModel.listPlantTargets(period?.id)
       ]);
       const pool = links?.pool || new Map();
       const orders = invoices?.orders || [];
@@ -312,6 +335,7 @@ export const forecastController = {
         });
         mine = {
           ...block,
+          plantSummary: plantSummary(clientProducts, productForecasts, plantTargets, [self.id]),
           forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
           weekStatus: whatIfEditState({ weekStart, today, unlocks: forSeller(whatIfUnlocks, self.id), now }),
           // Solo si algo está cerrado: a quién pedirle la reapertura (nombres, sin correos ni permisos).
@@ -340,6 +364,7 @@ export const forecastController = {
         const teamTotals = buildTeamTotals(blocks);
         teamView = {
           totals: teamTotals, businessUnits: teamTotals.businessUnits, clients: teamTotals.clients,
+          plantSummary: plantSummary(clientProducts, productForecasts, plantTargets, team.map((row) => row.id)),
           sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
           unassignedClients: capList(listUnassignedClients(pool, captures), 300)
         };
@@ -436,8 +461,10 @@ export const forecastController = {
       const odooProductId = source === 'odoo' ? integer(req.body.odooProductId) : null;
       let productName = String(req.body.productName || '').trim();
       const uom = UOMS.find((item) => item.code === req.body.uomCode);
-      if (!partnerId || !source || !productName || productName.length > 300 || !uom || (source === 'odoo' && !odooProductId)) {
-        return res.status(400).json({ error: 'Selecciona un producto y una unidad de medida válidos' });
+      const plants = await safe(odooService.getForecastPlants());
+      const plant = plants?.find((item) => item.code === String(req.body.plantCode));
+      if (!partnerId || !source || !productName || productName.length > 300 || !uom || !plant || (source === 'odoo' && !odooProductId)) {
+        return res.status(400).json({ error: 'Selecciona un producto, planta y unidad de medida válidos' });
       }
       if (source === 'odoo') {
         const catalog = await safe(odooService.getForecastProducts());
@@ -450,7 +477,7 @@ export const forecastController = {
       if (allowed.error) return res.status(allowed.status).json({ error: allowed.error });
       const row = await forecastModel.createClientProduct({
         sellerUserId: Number(user.id), partnerId, source, odooProductId, productName,
-        uomCode: uom.code, uomName: uom.name, createdBy: user.id
+        uomCode: uom.code, uomName: uom.name, plantCode: plant.code, plantName: plant.name, createdBy: user.id
       });
       audit(res, { title: `Producto agregado al forecast de ${fullName(user)}`, entityId: row.id, details: { vendedorId: Number(user.id), clienteId: partnerId, origen: source } });
       res.status(201).json({ product: row, title: `${productName} agregado` });
@@ -458,6 +485,30 @@ export const forecastController = {
       if (error.code === '23505') return res.status(409).json({ error: 'Ese producto ya está agregado al cliente' });
       next(error);
     }
+  },
+
+  async setClientProductPlant(req, res, next) {
+    try {
+      const plants = await safe(odooService.getForecastPlants());
+      const plant = plants?.find((item) => item.code === String(req.body.plantCode));
+      if (!plant) return res.status(400).json({ error: 'Selecciona una planta válida de Odoo' });
+      const row = await forecastModel.setClientProductPlant({ id: integer(req.params.id), sellerUserId: Number(req.authUser.id), plantCode: plant.code, plantName: plant.name });
+      if (!row) return res.status(404).json({ error: 'Producto no encontrado' });
+      res.json({ product: row, title: 'Planta actualizada' });
+    } catch (error) { next(error); }
+  },
+
+  async savePlantTarget(req, res, next) {
+    try {
+      const year = integer(req.body.year), month = integer(req.body.month), quantity = productNumber(req.body.quantity, 6);
+      const uom = UOMS.find((item) => item.code === req.body.uomCode);
+      const plants = await safe(odooService.getForecastPlants());
+      const plant = plants?.find((item) => item.code === String(req.body.plantCode));
+      if (!year || !month || quantity === null || !uom || !plant) return res.status(400).json({ error: 'Planta, UDM, periodo y meta válidos son requeridos' });
+      const period = await forecastModel.getOrCreatePeriod(year, month);
+      const row = await forecastModel.upsertPlantTarget({ periodId: period.id, plantCode: plant.code, plantName: plant.name, uomCode: uom.code, uomName: uom.name, quantity, updatedBy: req.authUser.id });
+      res.json({ target: row, title: 'Meta de planta guardada' });
+    } catch (error) { next(error); }
   },
 
   async saveProductForecast(req, res, next) {

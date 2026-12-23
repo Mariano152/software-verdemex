@@ -555,8 +555,11 @@ html:has(.fc), .page-content:has(.fc) { scroll-padding-top: 88px; }
 .fc-product{align-items:end;background:#f7faf8;border:1px solid var(--color-border,#dfe6e2);border-radius:12px;display:grid;gap:.65rem;grid-template-columns:minmax(170px,1.4fr) minmax(140px,1fr) minmax(140px,1fr);padding:.75rem}
 .fc-product__name{align-self:center;display:flex;flex-direction:column}.fc-product__name small{color:var(--color-text-muted,#617069);margin-top:.15rem}
 .fc-product label,.fc-product-add label{display:grid;font-size:.8rem;font-weight:650;gap:.25rem}
-.fc-product input,.fc-product-add input,.fc-product-add select{background:#fff;border:1px solid var(--color-border,#ccd8d1);border-radius:8px;min-height:40px;padding:.5rem .65rem;width:100%}
+.fc-product input,.fc-product select,.fc-product-add input,.fc-product-add select{background:#fff;border:1px solid var(--color-border,#ccd8d1);border-radius:8px;min-height:40px;padding:.5rem .65rem;width:100%}
 .fc-products__actions,.fc-product-add__actions{display:flex;gap:.5rem;justify-content:flex-end}
 .fc-product-add{background:#f7faf8;border:1px dashed #9eb9aa;border-radius:12px;display:grid;gap:.65rem;padding:.75rem}
 .fc-product-add>.fc-segment{justify-self:start}
 @media(max-width:700px){.fc-product{align-items:stretch;grid-template-columns:1fr}.fc-products__actions,.fc-product-add__actions{flex-wrap:wrap}.fc-products__actions .fc-btn,.fc-product-add__actions .fc-btn{flex:1}}
+.fc-plant-targets{display:grid;gap:.8rem}.fc-plant-target-form{align-items:end;display:grid;gap:.65rem;grid-template-columns:repeat(3,minmax(150px,1fr)) auto}.fc-plant-target-form label{display:grid;font-size:.82rem;font-weight:700;gap:.3rem}.fc-plant-target-form input,.fc-plant-target-form select{border:1px solid var(--color-border,#ccd8d1);border-radius:8px;min-height:42px;padding:.55rem}
+.fc-plant-chart{display:grid;gap:1rem}.fc-plant-chart__row{border-bottom:1px solid var(--color-border,#dfe6e2);display:grid;gap:.35rem;padding:.65rem 0}.fc-plant-chart__row header{display:flex;justify-content:space-between}.fc-plant-chart__row header small{color:var(--color-text-muted,#617069)}.fc-plant-chart__row p{font-size:.82rem;margin:.15rem 0 0}.fc-bars__line i.is-target,.fc-legend i.is-target{background:#7656a7}
+@media(max-width:760px){.fc-plant-target-form{grid-template-columns:1fr}.fc-plant-target-form .fc-btn{width:100%}.fc-plant-chart__row header{align-items:flex-start;flex-direction:column}}

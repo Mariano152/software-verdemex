@@ -191,6 +191,13 @@ export const odooService = {
     }));
   },
 
+  /** Opciones configuradas en el campo Planta de las facturas de Odoo. */
+  async getForecastPlants() {
+    const fields = await execute('account.move', 'fields_get', [['x_studio_planta']], { attributes: ['selection', 'string'] });
+    const selection = fields?.x_studio_planta?.selection || [];
+    return selection.map(([code, name]) => ({ code: String(code), name: String(name) }));
+  },
+
   /**
    * Vínculos vendedor-cliente para Forecast (consulta pesada: se guarda en caché 30 min).
    * - assigned: clientes cuyo vendedor asignado (res.partner.user_id) es el vendedor.

@@ -13,7 +13,7 @@ const PAGE = 50;
  * Captura propia del vendedor: resumen con lo que falta primero, forecast del mes y what-if de la semana,
  * clientes sin asignación (abiertos a todos) y una barra de guardado fija.
  */
-export default function MyCapture({ data, mine, captureAs, week, weekOptions, onWeekChange, onSave, saving, mode, onModeChange, onDirtyChange, productCatalog, onAddProduct, onSaveProducts }) {
+export default function MyCapture({ data, mine, captureAs, week, weekOptions, onWeekChange, onSave, saving, mode, onModeChange, onDirtyChange, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts }) {
   const [filter, setFilter] = useState(() => ((mine.clients || []).some((c) => isClientMissing(c, MODES[mode].has)) ? 'missing' : 'all'));
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState({ forecast: {}, whatif: {} });
@@ -219,7 +219,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
                   <ClientRow key={client.partnerId} client={client} mode={mode} monthLabel={monthLabel} week={week}
                     value={value !== undefined ? value : saved} onDraft={onDraft} onSettle={onSettle} readOnly={!editable || saving} hideStatus={hideStatus}
                     invalid={invalid.includes(client.partnerId)} dirty={value !== undefined && value.trim() !== '' && value !== saved}
-                    productCatalog={productCatalog} onAddProduct={onAddProduct} onSaveProducts={onSaveProducts} />
+                    productCatalog={productCatalog} onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
                 );
               })}
             </ul>
@@ -252,7 +252,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   );
 }
 
-const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus, productCatalog, onAddProduct, onSaveProducts }) {
+const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts }) {
   const rowId = useId();
   const inputId = `${rowId}-input`;
   const nameId = `${rowId}-name`;
@@ -295,12 +295,12 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
         </div>
       )}
       <ProductCapture client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
-        onAddProduct={onAddProduct} onSaveProducts={onSaveProducts} />
+        onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
     </li>
   );
 });
 
-function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, onSaveProducts }) {
+function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, onSetProductPlant, onSaveProducts }) {
   const products = client.products || [];
   const [open, setOpen] = useState(products.length > 0);
   const [adding, setAdding] = useState(false);
@@ -308,6 +308,7 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   const [odooId, setOdooId] = useState('');
   const [manualName, setManualName] = useState('');
   const [uomCode, setUomCode] = useState('');
+  const [plantCode, setPlantCode] = useState('');
   const [values, setValues] = useState({});
   const [error, setError] = useState('');
   const field = mode === 'forecast' ? 'forecast' : 'whatIf';
@@ -316,9 +317,9 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   const add = async () => {
     const selected = (catalog.products || []).find((item) => Number(item.id) === Number(odooId));
     const productName = source === 'odoo' ? selected?.name : manualName.trim();
-    if (!productName || !uomCode) { setError('Selecciona o escribe el producto y elige su UDM.'); return; }
-    const ok = await onAddProduct({ partnerId: client.partnerId, source, odooProductId: source === 'odoo' ? Number(odooId) : undefined, productName, uomCode });
-    if (ok) { setAdding(false); setOdooId(''); setManualName(''); setUomCode(''); setError(''); }
+    if (!productName || !uomCode || !plantCode) { setError('Selecciona o escribe el producto, su UDM y la planta.'); return; }
+    const ok = await onAddProduct({ partnerId: client.partnerId, source, odooProductId: source === 'odoo' ? Number(odooId) : undefined, productName, uomCode, plantCode });
+    if (ok) { setAdding(false); setOdooId(''); setManualName(''); setUomCode(''); setPlantCode(''); setError(''); }
   };
   const save = async () => {
     const decimal = /^\d+(\.\d{1,6})?$/;
@@ -345,7 +346,9 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
       </button>
       {open ? <div className='fc-products__body'>
         {products.map((product) => <div className='fc-product' key={product.id}>
-          <div className='fc-product__name'><strong>{product.name}</strong><small>{product.source === 'manual' ? 'Manual' : 'Odoo'} · {product.uomName}</small></div>
+          <div className='fc-product__name'><strong>{product.name}</strong><small>{product.source === 'manual' ? 'Manual' : 'Odoo'} · {product.uomName}</small>
+            {product.plantName ? <small>Planta: {product.plantName}</small> : <label><span>Planta requerida</span><select disabled={readOnly} defaultValue='' onChange={(event) => event.target.value && onSetProductPlant(product.id, event.target.value)}><option value=''>Seleccionar…</option>{(catalog.plants || []).map((plant) => <option key={plant.code} value={plant.code}>{plant.name}</option>)}</select></label>}
+          </div>
           <label><span>Cantidad ({product.uomName})</span><input inputMode='decimal' value={valueFor(product, 'quantity')} readOnly={readOnly}
             placeholder='0.000' onChange={(event) => update(product.id, 'quantity', event.target.value)} /></label>
           <label><span>Monto (MXN)</span><input inputMode='decimal' value={valueFor(product, 'amount')} readOnly={readOnly}
@@ -363,6 +366,8 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
             : <label><span>Nombre del producto</span><input value={manualName} maxLength={300} onChange={(event) => setManualName(event.target.value)} placeholder='Nombre del producto' /></label>}
           <label><span>Unidad de medida</span><select value={uomCode} onChange={(event) => setUomCode(event.target.value)}><option value=''>Seleccionar UDM…</option>
             {(catalog.uoms || []).map((uom) => <option key={uom.code} value={uom.code}>{uom.name}</option>)}</select></label>
+          <label><span>Planta</span><select value={plantCode} onChange={(event) => setPlantCode(event.target.value)}><option value=''>Seleccionar planta…</option>
+            {(catalog.plants || []).map((plant) => <option key={plant.code} value={plant.code}>{plant.name}</option>)}</select></label>
           <div className='fc-product-add__actions'><button type='button' className='fc-btn fc-btn--ghost' onClick={() => setAdding(false)}>Cancelar</button><button type='button' className='fc-btn fc-btn--primary' onClick={add}>Agregar</button></div>
         </div> : null}
         <div className='fc-products__actions'>

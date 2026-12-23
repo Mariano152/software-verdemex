@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTimer, LuUsers, LuX } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
 import { Completeness, Definitions, ProgressBar } from './ForecastBits';
-import { CompletenessChart, SellersChart, WeeksChart } from './ForecastCharts';
+import { CompletenessChart, PlantCapacityChart, SellersChart, WeeksChart } from './ForecastCharts';
 import { BusinessUnitReportTable, SummaryBanner, SummaryKpis } from './ForecastSummary';
 import WeeklyClientComparison from './WeeklyClientComparison';
 import { SORTS, gapText, dateTimeLabel, incompleteLine, isClientMissing, money, monthName, pctLabel, searchPool, signedMoney, sortClientsByReal, sortSellers, sortUnassignedClients, unassignedCapturedTotal, weekLabel } from './forecastUtils';
@@ -24,7 +24,7 @@ function CaptureBadge({ seller }) {
  * Resumen del equipo (admin con forecast.view): totales del EQUIPO (suma de todos los vendedores, nunca la
  * captura propia), gráficas, controles del mes, avance por vendedor y detalle por cliente.
  */
-export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, onRangeChange, rangeDisabled, busy }) {
+export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReopen, onRevoke, onRangeChange, rangeDisabled, busy, productCatalog, onSavePlantTarget }) {
   const { team, period, viewer } = data;
   const totals = team.totals;
   const filtered = team.filteredSellerId ? team.sellers[0] : null;
@@ -68,6 +68,8 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
       <SummaryKpis totals={totals} completeness={totals.completeness} who='equipo' />
 
       <BusinessUnitReportTable rows={team.businessUnits} totals={{ ...totals, clients: totals.completeness.total }} />
+      {viewer.canManage ? <PlantTargetEditor catalog={productCatalog} period={period} rows={team.plantSummary || []} onSave={onSavePlantTarget} busy={busy} /> : null}
+      <PlantCapacityChart rows={team.plantSummary || []} />
 
       {!filtered ? (
         <SellerList sellers={team.sellers} onSelectSeller={onSelectSeller} onOpenReopen={viewer.canManage ? onOpenReopen : null} />
@@ -91,6 +93,32 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
       {team.clients?.length ? <WeeklyClientComparison clients={team.clients} range={data.comparisonRange} onRangeChange={onRangeChange} disabled={rangeDisabled} /> : null}
     </div>
   );
+}
+
+function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) {
+  const [plantCode, setPlantCode] = useState('');
+  const [uomCode, setUomCode] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [error, setError] = useState('');
+  const submit = async (event) => {
+    event.preventDefault();
+    const clean = String(quantity).trim().replace(',', '.');
+    if (!plantCode || !uomCode || !/^\d+(\.\d{1,6})?$/.test(clean)) { setError('Selecciona planta y UDM, y captura una meta válida.'); return; }
+    const ok = await onSave({ plantCode, uomCode, quantity: Number(clean) });
+    if (ok) { setQuantity(''); setError(''); }
+  };
+  return <section className='fc-card fc-plant-targets' aria-labelledby='fc-plant-target-title'>
+    <header><div><span className='fc-eyebrow'>Planeación de producción</span><h3 id='fc-plant-target-title'>Metas por planta · {monthName(period.month)} {period.year}</h3></div></header>
+    <p className='fc-help'>Define cuánto se desea producir. La comparación usa únicamente las cantidades capturadas en el Forecast.</p>
+    <form onSubmit={submit} className='fc-plant-target-form'>
+      <label><span>Planta de Odoo</span><select value={plantCode} onChange={(event) => setPlantCode(event.target.value)}><option value=''>Seleccionar…</option>{(catalog.plants || []).map((plant) => <option key={plant.code} value={plant.code}>{plant.name}</option>)}</select></label>
+      <label><span>UDM</span><select value={uomCode} onChange={(event) => setUomCode(event.target.value)}><option value=''>Seleccionar…</option>{(catalog.uoms || []).map((uom) => <option key={uom.code} value={uom.code}>{uom.name}</option>)}</select></label>
+      <label><span>Meta mensual</span><input inputMode='decimal' value={quantity} onChange={(event) => setQuantity(event.target.value)} placeholder='Ej. 1000' /></label>
+      <button type='submit' className='fc-btn fc-btn--primary' disabled={busy}>Guardar meta</button>
+    </form>
+    {error ? <p className='fc-input-error' role='alert'>{error}</p> : null}
+    {rows.length ? <div className='fc-table-wrap'><table className='fc-table'><thead><tr><th>Planta</th><th>UDM</th><th>Meta</th><th>Forecast</th><th>Disponible</th></tr></thead><tbody>{rows.map((row) => <tr key={`${row.plantCode}-${row.uomCode}`}><th>{row.plantName}</th><td>{row.uomName}</td><td>{row.target}</td><td>{row.forecast}</td><td className={row.available >= 0 ? 'is-good' : 'is-bad'}>{row.available}</td></tr>)}</tbody></table></div> : null}
+  </section>;
 }
 
 function SellerList({ sellers, onSelectSeller, onOpenReopen }) {
