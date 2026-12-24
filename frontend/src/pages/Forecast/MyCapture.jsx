@@ -278,7 +278,8 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
         <span className='fc-amount__box'>
           <b aria-hidden='true'>$</b>
           <input id={inputId} inputMode='decimal' autoComplete='off' value={value} placeholder='Escribe monto'
-            readOnly
+            readOnly={readOnly} onChange={(event) => onDraft(client.partnerId, event.target.value)}
+            onBlur={() => onSettle(client.partnerId)}
             aria-labelledby={`${nameId} ${labelId}`} aria-invalid={invalid || undefined} aria-describedby={invalid || keepsSaved ? errorId : undefined} />
           <span className='fc-amount__suffix' aria-hidden='true'>MXN</span>
         </span>
