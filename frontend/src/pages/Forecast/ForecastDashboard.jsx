@@ -7,7 +7,7 @@ import { useConfirmDialog } from '../../context/confirmDialogContext';
 import { PageHeader, PageSkeleton, PageState } from '../../components/PageState/PageState';
 import { NotificationModal } from '../../components/Notifications/NotificationModal';
 import { createClientProduct, getForecast, getForecastCatalog, grantUnlock, revokeUnlock, saveForecast, savePlantTarget, saveProductForecast, saveProductWhatIf, saveWhatIf, setClientProductPlant, setForecastLock } from './forecastApi';
-import { READ_WINDOW, forecastTabs, monthName, periodAllowed, pickTab, sessionChangedFor, summaryShowsTeam, weekLabel, weekOptionsFor } from './forecastUtils';
+import { READ_WINDOW, dateTimeLabel, forecastTabs, monthName, periodAllowed, pickTab, sessionChangedFor, summaryShowsTeam, weekLabel, weekOptionsFor } from './forecastUtils';
 import MyCapture from './MyCapture';
 import TeamView, { PlantTargetEditor } from './TeamView';
 import QuantitySummary from './QuantitySummary';
@@ -17,6 +17,7 @@ import CloseMonthDialog from './CloseMonthDialog';
 import './ForecastDashboard.css';
 
 const mexicoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const captureInProgress = () => document.querySelector('.fc-mine input:focus, .fc-mine select:focus, .fc-mine.has-changes, .fc-mine [data-product-draft]');
 const monthEnd = (isoDate) => {
   const year = Number(isoDate.slice(0, 4));
   const month = Number(isoDate.slice(5, 7));
@@ -53,12 +54,12 @@ export default function ForecastDashboard() {
   const [productCatalog, setProductCatalog] = useState({ products: [], uoms: [], plants: [] });
   const requestRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     const requestId = ++requestRef.current;
-    setLoading(true);
+    if (!background) setLoading(true);
     try {
       const result = await getForecast({ year, month, sellerUserId: sellerFilter, week, from: rangeFrom, to: rangeTo });
-      if (requestId !== requestRef.current) return;
+      if (requestId !== requestRef.current || (background && captureInProgress())) return;
       setData(result);
       setError('');
     } catch (loadError) {
@@ -97,6 +98,17 @@ export default function ForecastDashboard() {
   const showTeam = tab !== 'registrar' && summaryShowsTeam({ canViewTeam: canTeam, isSeller, scope: summaryScope });
   // 2) Si otra pestaña cambió la sesión, los datos son de otra cuenta: se avisa y no se deja capturar.
   const sessionChanged = Boolean(data) && sessionChangedFor(data.viewer.userId, user?.id);
+  useEffect(() => {
+    if (loading || busy || dirty || sessionChanged || reopen || closing) return undefined;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.hidden || captureInProgress()) return;
+      pending = true;
+      try { await load(true); } finally { pending = false; }
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    return () => window.clearInterval(timer);
+  }, [load, loading, busy, dirty, sessionChanged, reopen, closing]);
 
   const notify = (type, title, message) => setToast({ type, title, message });
   const changeComparisonRange = (from, to) => { setRangeFrom(from); setRangeTo(to); };
@@ -137,7 +149,8 @@ export default function ForecastDashboard() {
     try {
       if (mode === 'forecast') await saveProductForecast({ year, month, entries });
       else await saveProductWhatIf({ weekStart: data.week.start, entries });
-      notify('success', 'Productos guardados', `${entries.length} producto${entries.length === 1 ? '' : 's'} actualizado${entries.length === 1 ? '' : 's'}.`);
+      if (entries.every((entry) => entry.remove)) notify('success', 'Producto retirado', 'Se recalculó el total del cliente.');
+      else notify('success', 'Productos guardados', `${entries.length} producto${entries.length === 1 ? '' : 's'} actualizado${entries.length === 1 ? '' : 's'}.`);
       await load();
       return true;
     } catch (productError) {
@@ -268,11 +281,14 @@ export default function ForecastDashboard() {
               <span>Hasta</span>
               <input type='date' value={rangeTo} disabled={dirty} min={rangeFrom} onChange={(e) => setRangeTo(e.target.value)} />
             </label>
-            <button type='button' className='fc-icon-btn' onClick={load} disabled={loading || dirty} title={lockedByDraft} aria-label='Actualizar datos'><LuRefreshCw aria-hidden='true' /></button>
+            <button type='button' className='fc-icon-btn' onClick={() => load()} disabled={loading || dirty} title={lockedByDraft} aria-label='Actualizar datos'><LuRefreshCw aria-hidden='true' /></button>
           </div>
         )}
       />
       {dirty ? <p className='fc-draft-hint' role='note'>Tienes cambios sin guardar: guarda o descarta antes de cambiar de mes o de vista.</p> : null}
+      {data?.odoo.realFetchedAt && data.odoo.realAvailable && data.odoo.comparisonAvailable ? <p className='fc-help'>Última sincronización de facturación: {dateTimeLabel(data.odoo.realFetchedAt)}</p> : null}
+      {data?.odoo.comparisonAvailable === false ? <p className='fc-warning' role='status'>No se pudo consultar la facturación del periodo comparativo.</p> : null}
+      {data?.odoo.realStale ? <p className='fc-warning' role='status'>La facturación lleva más de 5 minutos sin actualizarse. Se muestra la última copia disponible.</p> : null}
 
       <div className='fc-tabs' role='tablist' aria-label='Forecast'>
         {tabs.map((key) => (
@@ -321,7 +337,7 @@ export default function ForecastDashboard() {
       {!data && loading ? <PageSkeleton tiles={4} panels={2} label='Cargando forecast…' /> : null}
       {!data && !loading && error ? (
         <PageState variant='error' boxed title='No pudimos cargar el forecast' text={error}
-          action={<button type='button' className='fc-btn fc-btn--primary' onClick={load}>Reintentar</button>} />
+          action={<button type='button' className='fc-btn fc-btn--primary' onClick={() => load()}>Reintentar</button>} />
       ) : null}
 
       {data ? (

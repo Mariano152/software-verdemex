@@ -74,24 +74,48 @@ export default function SalesDashboard() {
   const [data, setData] = useState({ orders: [], lines: [] });
   const [filters, setFilters] = useState({ salesperson: '', team: '', customer: '', company: '', plant: '', paymentState: '' });
   const [loading, setLoading] = useState(true);
+  const [polling, setPolling] = useState(false);
   const [loadProgress, setLoadProgress] = useState(8);
   const [error, setError] = useState('');
   const loadStartedAt = useRef(0);
+  const fetchedAtRef = useRef(null);
+  const requestActive = useRef(false);
   const deferredFilters = useDeferredValue(filters);
 
-  const load = useCallback(async (forceRefresh = false) => {
-    setLoading(true); setLoadProgress(8); setError(''); loadStartedAt.current = Date.now();
+  const load = useCallback(async (forceRefresh = false, background = false) => {
+    if (requestActive.current) return;
+    requestActive.current = true;
+    if (background) setPolling(true);
+    if (!background) {
+      setLoading(true); setLoadProgress(8); setError(''); loadStartedAt.current = Date.now();
+    }
     try {
       const params = new URLSearchParams({ includeLines: 'true' });
       if (forceRefresh) params.set('refresh', 'true');
+      if (background && fetchedAtRef.current) params.set('fetchedAt', fetchedAtRef.current);
       const response = await fetch(`/api/sales?${params}`, { headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` }, cache: 'no-store' });
+      if (response.status === 204) { setError(''); return; }
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'No fue posible consultar las ventas de Odoo');
-      setLoadProgress(100); setData(payload);
-      localStorage.setItem('odooLoadMs', String(Date.now() - loadStartedAt.current));
-    } catch (loadError) { setError(loadError.message); } finally { setLoading(false); }
+      fetchedAtRef.current = payload.fetchedAt;
+      setError(''); setLoadProgress(100); setData(payload);
+      if (!background) localStorage.setItem('odooLoadMs', String(Date.now() - loadStartedAt.current));
+    } catch (loadError) { setError(loadError.message); } finally {
+      requestActive.current = false;
+      if (background) setPolling(false);
+      else setLoading(false);
+    }
   }, []);
   useEffect(() => { load(false); }, [load]);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) void load(false, true); };
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [load]);
   useEffect(() => {
     if (!loading) return undefined;
     const expected = Math.max(8000, Number(localStorage.getItem('odooLoadMs')) || 30000);
@@ -201,8 +225,9 @@ export default function SalesDashboard() {
 
   return <div className='sales-dashboard'>
     {loading && <div className='sales-refresh-progress' role='status'><div><span>Cargando datos de Odoo…</span><small>aprox. {remainingSeconds} s</small></div><i><b style={{ width: `${loadProgress}%` }} /></i></div>}
-    <section className='sales-hero'><div><span>ODOO · CONTABILIDAD</span><h1>Facturas de clientes</h1><p>Facturación, cobranza, saldos pendientes y desempeño comercial conciliados desde Contabilidad.</p></div><div><button type='button' className='secondary' onClick={exportCsv} disabled={!comparison.current.length}>Exportar CSV</button><button type='button' onClick={() => load(true)} disabled={loading}>{loading ? 'Actualizando…' : 'Actualizar Odoo'}</button></div></section>
-    {error && <div className='sales-inline-error' role='alert'>{error}</div>}{data.truncated && <div className='sales-warning'>La consulta alcanzó 50,000 facturas. Reduce el rango de fechas.</div>}
+    <section className='sales-hero'><div><span>ODOO · CONTABILIDAD</span><h1>Facturas de clientes</h1><p>Facturación, cobranza, saldos pendientes y desempeño comercial conciliados desde Contabilidad.</p></div><div><button type='button' className='secondary' onClick={exportCsv} disabled={!comparison.current.length}>Exportar CSV</button><button type='button' onClick={() => load(true)} disabled={loading || polling}>{loading || polling ? 'Actualizando…' : 'Actualizar Odoo'}</button></div></section>
+    {data.stale && <div className='sales-warning' role='status'>La facturación lleva más de 5 minutos sin actualizarse. Se muestra la última copia disponible.</div>}
+    {error && <div className='sales-inline-error' role='alert'>{error}</div>}{data.truncated && <div className='sales-warning'>Odoo alcanzó el límite de facturas o líneas. Los totales pueden estar incompletos.</div>}
     <section className='sales-filters'>
       <label><span>Desde</span><input type='date' value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></label><label><span>Hasta</span><input type='date' value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label>
       {['salesperson', 'team', 'customer', 'company'].map((key) => <label key={key}><span>{{ salesperson: 'Vendedor', team: 'Equipo', customer: 'Cliente', company: 'Compañía' }[key]}</span><select value={filters[key]} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}><option value=''>Todos</option>{dimensions[key].map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>)}

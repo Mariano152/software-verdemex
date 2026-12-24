@@ -93,10 +93,16 @@ const normalizeProductEntries = (body) => {
   const entries = [];
   for (const row of body.entries) {
     const clientProductId = integer(row?.clientProductId);
+    if (clientProductId && row.remove === true) {
+      entries.push({ clientProductId, remove: true });
+      continue;
+    }
     const quantity = productNumber(row?.quantity, 6);
-    const amount = productNumber(row?.amount, 2);
-    if (!clientProductId || quantity === null || amount === null) return { error: 'Cada producto requiere cantidad y monto válidos, iguales o mayores a cero' };
-    entries.push({ clientProductId, quantity, amount });
+    const unitPrice = productNumber(row?.unitPrice, 6);
+    if (!clientProductId || quantity === null || unitPrice === null || quantity * unitPrice > 999999999999) {
+      return { error: 'Cada producto requiere cantidad y precio unitario válidos. Verifica que el importe esté dentro del límite.' };
+    }
+    entries.push({ clientProductId, quantity: String(row.quantity), unitPrice: String(row.unitPrice) });
   }
   return { entries };
 };
@@ -111,16 +117,30 @@ const attachProducts = (block, products, forecastRows, whatIfRows) => {
     const whatIf = whatIfs.get(Number(row.id));
     const item = {
       id: Number(row.id), source: row.source, odooProductId: row.odoo_product_id ? Number(row.odoo_product_id) : null,
+      archived: !row.active,
       name: row.product_name, uomCode: row.uom_code, uomName: row.uom_name, plantCode: row.plant_code || null, plantName: row.plant_name || null,
+      forecastUnitPrice: forecast?.unit_price ?? null, whatIfUnitPrice: whatIf?.unit_price ?? null,
       forecastQuantity: Number(forecast?.quantity) || 0, forecastAmount: Number(forecast?.amount) || 0, hasForecast: Boolean(forecast),
       whatIfQuantity: Number(whatIf?.quantity) || 0, whatIfAmount: Number(whatIf?.amount) || 0, hasWhatIf: Boolean(whatIf)
     };
+    if (item.archived && !forecast && !whatIf) return;
     const partnerId = Number(row.odoo_partner_id);
     if (!byClient.has(partnerId)) byClient.set(partnerId, []);
     byClient.get(partnerId).push(item);
   });
-  block.clients.forEach((client) => { client.products = byClient.get(Number(client.partnerId)) || []; });
+  for (const client of [...block.clients, ...(block.unassignedAvailable || [])]) {
+    client.products = byClient.get(Number(client.partnerId)) || [];
+  }
   return block;
+};
+const namesForProductCapture = async (user, entries) => {
+  const products = await forecastModel.listClientProducts([Number(user.id)]);
+  const byId = new Map(products.map((product) => [Number(product.id), Number(product.odoo_partner_id)]));
+  const ids = entries.map((entry) => byId.get(entry.clientProductId));
+  if (ids.some((id) => !id)) return { status: 403, error: 'Producto no disponible' };
+  const named = await attachLinkedNames(user, [...new Set(ids)].map((partnerId) => ({ partnerId, amount: 0 })));
+  if (named.error) return named;
+  return { names: new Map(named.entries.map((entry) => [entry.partnerId, entry.customerName])) };
 };
 const plantSummary = (products, forecastRows, targets, sellerIds = null) => {
   const allowed = sellerIds ? new Set(sellerIds.map(Number)) : null;
@@ -322,7 +342,7 @@ export const forecastController = {
         forecastModel.listForecastsBetween(historyStart < rangeFrom ? historyStart : rangeFrom, historyEnd, readIds),
         forecastModel.listWhatIf(whatIfReadStart, rangeWeeks[rangeWeeks.length - 1] > weekStart ? rangeWeeks[rangeWeeks.length - 1] : weekStart, readIds),
         rangeFrom <= comparisonInvoiceTo ? safe(odooService.getInvoicesForRange({ from: rangeFrom, to: comparisonInvoiceTo })) : Promise.resolve({ orders: [] }),
-        forecastModel.listClientProducts(readIds),
+        forecastModel.listClientProducts(readIds, { includeArchived: true }),
         forecastModel.listProductForecasts(period?.id, readIds),
         forecastModel.listProductWhatIfs(weekStart, readIds),
         access.canViewTeam ? forecastModel.listPlantTargets(period?.id) : Promise.resolve([])
@@ -341,23 +361,41 @@ export const forecastController = {
       const quantities = (sellers) => canSeeQuantities ? forecastQuantityReport({
         sellers, products: clientProducts, forecasts: productForecasts, commitments: weeklyProducts, invoices: []
       }) : undefined;
-      const includePoolProducts = (block) => {
-        for (const client of block.unassignedAvailable || []) {
-          client.products = clientProducts
-            .filter((row) => Number(row.seller_user_id) === Number(block.sellerUserId) && Number(row.odoo_partner_id) === Number(client.partnerId))
-            .map((row) => ({ id: Number(row.id), name: row.product_name, source: row.source, uomName: row.uom_name, plantName: row.plant_name }));
+      const importProductsFor = async (block) => {
+        const clients = new Set([...block.clients, ...(block.unassignedAvailable || [])].map((client) => Number(client.partnerId)));
+        const known = new Set(clientProducts.filter((product) => Number(product.seller_user_id) === Number(block.sellerUserId))
+          .map((product) => `${product.odoo_partner_id}:${product.odoo_product_id}`));
+        const detected = new Map();
+        for (const invoice of [...orders, ...(comparisonInvoices?.orders || [])]) {
+          if (Number(invoice.salesperson?.id) !== Number(block.odooUserId)) continue;
+          const partnerId = [invoice.commercialPartner?.id, invoice.customer?.id].map(Number).find((id) => clients.has(id));
+          if (!partnerId) continue;
+          for (const line of invoice.productQuantities || []) {
+            const id = integer(line.product?.id);
+            const uomId = integer(line.uom?.id);
+            const key = `${partnerId}:${id}`;
+            if (!id || !line.product?.name || !uomId || !line.uom?.name || known.has(key)) continue;
+            if (detected.get(key)?.date >= invoice.invoiceDate) continue;
+            const unit = UOMS.find((uom) => productNameKey(uom.name) === productNameKey(line.uom.name));
+            detected.set(key, {
+              date: invoice.invoiceDate, partner_id: partnerId, product_id: id, name: line.product.name.slice(0, 300),
+              uom_code: unit?.code || `odoo-${uomId}`, uom_name: line.uom.name.slice(0, 80)
+            });
+          }
         }
-        return block;
+        return forecastModel.importInvoiceProducts(Number(block.sellerUserId), [...detected.values()]);
       };
 
       let mine = null;
       if (self) {
+        const ownBlock = buildSellerBlock({ ...common, seller: self, includeClients: true });
+        if (ownBlock.clients) clientProducts.push(...await importProductsFor(ownBlock));
         const block = decorateHistory({
-          block: attachProducts(buildSellerBlock({ ...common, seller: self, includeClients: true }), clientProducts, productForecasts, productWhatIfs), seller: self,
+          block: attachProducts(ownBlock, clientProducts, productForecasts, productWhatIfs), seller: self,
           historyForecasts, rangeWhatIf, rangeInvoices: comparisonInvoices?.orders || [], rangeWeeks, previousMonths, captureWeekStart: weekStart
         });
         mine = {
-          ...includePoolProducts(block),
+          ...block,
           quantities: quantities([self]),
           plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, [self.id]) : undefined,
           forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
@@ -411,7 +449,10 @@ export const forecastController = {
         unlocks: access.canManage ? [...forecastUnlocks, ...whatIfUnlocks].map(formatUnlock) : [],
         odoo: {
           linksAvailable: Boolean(links), linksStale: Boolean(links?.stale), linksFetchedAt: links?.fetchedAt || null,
-          realAvailable: Boolean(invoices), realTruncated: Boolean(invoices?.truncated)
+          realAvailable: Boolean(invoices), comparisonAvailable: Boolean(comparisonInvoices),
+          realTruncated: Boolean(invoices?.truncated || comparisonInvoices?.truncated),
+          realFetchedAt: [invoices?.fetchedAt, comparisonInvoices?.fetchedAt].filter(Boolean).sort()[0] || null,
+          realStale: [invoices?.fetchedAt, comparisonInvoices?.fetchedAt].some((value) => value && Date.now() - Date.parse(value) > 5 * 60_000)
         },
         // Compatibilidad con la versión anterior del tablero.
         metrics: { forecast: headline.forecast, actual: headline.realMonth, whatIf: headline.whatIfWeek, variance: headline.gapForecast }
@@ -579,13 +620,9 @@ export const forecastController = {
       const state = forecastEditState({ period: found, unlocks, ended: isPastMonth(year, month, today) });
       if (!state.editable) return res.status(409).json({ error: 'El forecast de este mes está cerrado.' });
       const period = found || await forecastModel.getOrCreatePeriod(year, month);
-      const rows = await forecastModel.upsertProductForecasts({ periodId: period.id, sellerUserId: Number(user.id), entries: normalized.entries, updatedBy: user.id });
-      // El detalle por producto es la fuente del total monetario del cliente.
-      const all = await forecastModel.listProductForecasts(period.id, [Number(user.id)]);
-      const totals = new Map();
-      all.forEach((row) => totals.set(Number(row.odoo_partner_id), (totals.get(Number(row.odoo_partner_id)) || 0) + (Number(row.amount) || 0)));
-      const named = await attachLinkedNames(user, [...totals].map(([partnerId, amount]) => ({ partnerId, amount })), []);
-      if (!named.error && named.entries.length) await forecastModel.upsertForecasts({ periodId: period.id, sellerUserId: Number(user.id), entries: named.entries, updatedBy: user.id });
+      const named = await namesForProductCapture(user, normalized.entries);
+      if (named.error) return res.status(named.status).json({ error: named.error });
+      const rows = await forecastModel.saveProducts({ periodId: period.id, sellerUserId: Number(user.id), entries: normalized.entries, updatedBy: user.id, names: named.names });
       res.json({ entries: rows, title: `${rows.length} producto(s) guardados` });
     } catch (error) { next(error); }
   },
@@ -601,12 +638,9 @@ export const forecastController = {
       const unlocks = await forecastModel.listActiveWhatIfUnlocks([Number(user.id)], weekStart);
       const state = whatIfEditState({ weekStart, today, unlocks });
       if (!state.editable) return res.status(409).json({ error: 'Esta semana no está abierta para captura.' });
-      const rows = await forecastModel.upsertProductWhatIfs({ sellerUserId: Number(user.id), weekStart, entries: normalized.entries, updatedBy: user.id });
-      const all = await forecastModel.listProductWhatIfs(weekStart, [Number(user.id)]);
-      const totals = new Map();
-      all.forEach((row) => totals.set(Number(row.odoo_partner_id), (totals.get(Number(row.odoo_partner_id)) || 0) + (Number(row.amount) || 0)));
-      const named = await attachLinkedNames(user, [...totals].map(([partnerId, amount]) => ({ partnerId, amount })), []);
-      if (!named.error && named.entries.length) await forecastModel.upsertWhatIfs({ sellerUserId: Number(user.id), weekStart, entries: named.entries, updatedBy: user.id });
+      const named = await namesForProductCapture(user, normalized.entries);
+      if (named.error) return res.status(named.status).json({ error: named.error });
+      const rows = await forecastModel.saveProducts({ sellerUserId: Number(user.id), weekStart, entries: normalized.entries, updatedBy: user.id, names: named.names });
       res.json({ entries: rows, title: `${rows.length} producto(s) guardados` });
     } catch (error) { next(error); }
   },

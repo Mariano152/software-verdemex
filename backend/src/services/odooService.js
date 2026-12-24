@@ -1,4 +1,5 @@
 import { MAX_INVOICE_MONTHS, canonicalBusinessUnit, inAnyRange, monthsCovering } from '../utils/forecastRules.js';
+import { query } from '../config/database.js';
 
 const DEFAULT_URL = 'https://verdemex.somoslink.com.mx/odoo';
 const PAGE_SIZE = 1000;
@@ -54,7 +55,23 @@ const rpc = async (service, method, args) => {
 let authCache = null;
 const invoiceCache = new Map();
 const invoiceRequests = new Map();
-const INVOICE_CACHE_MS = 5 * 60 * 1000;
+const invoiceRefreshQueue = [];
+let activeInvoiceRefreshes = 0;
+const runInvoiceRefresh = async (refresh) => {
+  if (activeInvoiceRefreshes >= 2) {
+    await new Promise((resolve) => invoiceRefreshQueue.push(resolve));
+  } else {
+    activeInvoiceRefreshes += 1;
+  }
+  try {
+    return await refresh();
+  } finally {
+    const next = invoiceRefreshQueue.shift();
+    if (next) next();
+    else activeInvoiceRefreshes -= 1;
+  }
+};
+const INVOICE_CACHE_MS = 2 * 60 * 1000;
 const INVOICE_CACHE_SIZE = 32; // LRU: p. ej. un mes por llave (Forecast) + rangos de Ventas
 const LINKS_CACHE_MS = 30 * 60 * 1000;
 const STALE_RETRY_MS = 5 * 60 * 1000; // tras una caída, no reintentar la consulta pesada en cada petición
@@ -77,7 +94,18 @@ const cacheGet = (key) => {
 const cacheSet = (key, value) => {
   invoiceCache.delete(key);
   while (invoiceCache.size >= INVOICE_CACHE_SIZE) invoiceCache.delete(invoiceCache.keys().next().value);
-  invoiceCache.set(key, { value, expiresAt: Date.now() + INVOICE_CACHE_MS });
+  invoiceCache.set(key, { value, expiresAt: Date.parse(value.fetchedAt) + INVOICE_CACHE_MS });
+};
+const snapshotKey = (from, to, includeLines) => {
+  if (!includeLines) return null;
+  if (from || to) {
+    if (!from || !to) return null;
+    if (from.slice(0, 7) !== to.slice(0, 7)) return null;
+    const [month] = monthsCovering([{ from, to }]);
+    if (month?.from !== from || month?.to !== to) return null;
+  }
+  const { rpcUrl, database, username } = config();
+  return JSON.stringify([rpcUrl, database, username, from || null, to || null]);
 };
 const authenticate = async () => {
   const settings = config();
@@ -277,6 +305,7 @@ export const odooService = {
     return {
       orders: results.flatMap((result) => result.orders).filter((row) => inAnyRange(row.invoiceDate, ranges)),
       truncated: results.some((result) => result.truncated),
+      fetchedAt: results.map((result) => result.fetchedAt).sort()[0] || null,
       months: months.length
     };
   },
@@ -340,14 +369,36 @@ export const odooService = {
 
   async getCustomerInvoices({ from, to, includeLines = true, forceRefresh = false }) {
     const cacheKey = `${from || 'all'}:${to || 'all'}:${includeLines}`;
-    const cached = cacheGet(cacheKey);
-    if (!forceRefresh && cached?.expiresAt > Date.now()) return cached.value;
+    const storedKey = snapshotKey(from, to, includeLines);
+    let cached = cacheGet(cacheKey);
+    if (!cached && storedKey) {
+      try {
+        const result = await query('SELECT payload FROM odoo_invoice_snapshots WHERE cache_key = $1', [storedKey]);
+        cached = cacheGet(cacheKey);
+        if (!cached && result.rows[0]) {
+          cacheSet(cacheKey, result.rows[0].payload);
+          cached = cacheGet(cacheKey);
+        }
+      } catch (error) {
+        console.warn('Odoo invoice snapshot read:', error.code || error.name);
+      }
+    }
+    if (!forceRefresh && cached) {
+      if (cached.expiresAt <= Date.now() && !recentFailure(invoiceFailures.get(cacheKey))) {
+        void this.refreshCustomerInvoices({ from, to, includeLines, cacheKey, storedKey }).catch(() => {});
+      }
+      return cached.value;
+    }
+    return this.refreshCustomerInvoices({ from, to, includeLines, cacheKey, storedKey, forceRefresh });
+  },
+
+  async refreshCustomerInvoices({ from, to, includeLines, cacheKey, storedKey, forceRefresh }) {
     if (invoiceRequests.has(cacheKey)) return invoiceRequests.get(cacheKey);
-    if (!forceRefresh && !cached) {
+    if (!forceRefresh) {
       const failure = recentFailure(invoiceFailures.get(cacheKey));
       if (failure) throw failure;
     }
-    const request = (async () => {
+    const request = runInvoiceRefresh(async () => {
       const domain = [
       ['move_type', '=', 'out_invoice'],
       ['state', '=', 'posted'],
@@ -392,12 +443,14 @@ export const odooService = {
     }));
 
       let lines = [];
+      let linesTruncated = false;
       const lineIds = orders.flatMap((invoice) => invoice.lineIds);
       if (includeLines && lineIds.length) {
       const rawLines = await searchReadAll('account.move.line', [['id', 'in', lineIds]], [
         'move_id', 'product_id', 'name', 'quantity', 'price_unit', 'discount',
         'price_subtotal', 'price_total', 'display_type', 'product_category_id', 'product_uom_id'
       ]);
+      linesTruncated = rawLines.length >= MAX_RECORDS;
       lines = rawLines.filter((line) => line.display_type === 'product' || line.product_id).map((line) => ({
         id: line.id,
         orderId: relation(line.move_id)?.id,
@@ -433,12 +486,28 @@ export const odooService = {
       orders,
       lines,
       source: 'account.move',
-      truncated: rawInvoices.length >= MAX_RECORDS,
+      truncated: rawInvoices.length >= MAX_RECORDS || linesTruncated,
       fetchedAt: new Date().toISOString()
       };
+      const previous = cacheGet(cacheKey)?.value;
+      if (result.truncated && previous && !previous.truncated) {
+        throw unavailable('Odoo devolvió una consulta parcial; se conserva la última copia completa.');
+      }
       cacheSet(cacheKey, result);
+      if (storedKey && !result.truncated) {
+        try {
+          await query(
+            `INSERT INTO odoo_invoice_snapshots (cache_key, fetched_at, payload) VALUES ($1, $2, $3)
+             ON CONFLICT (cache_key) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, payload = EXCLUDED.payload
+             WHERE odoo_invoice_snapshots.fetched_at < EXCLUDED.fetched_at`,
+            [storedKey, result.fetchedAt, result]
+          );
+        } catch (error) {
+          console.warn('Odoo invoice snapshot write:', error.code || error.name);
+        }
+      }
       return result;
-    })();
+    });
     invoiceRequests.set(cacheKey, request);
     try {
       const result = await request;

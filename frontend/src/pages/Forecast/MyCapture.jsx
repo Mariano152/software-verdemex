@@ -267,6 +267,7 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
     <li className={`fc-client ${isMissing ? 'is-missing' : 'is-done'} ${dirty ? 'is-dirty' : ''}`} data-partner={client.partnerId}>
       <div className='fc-client__name'>
         <strong id={nameId}>{client.name}</strong>
+        <small>Facturado en Odoo: {captureMoney.format((mode === 'forecast' ? client.realMonth : client.realWeek) ?? 0)}</small>
         <span className='fc-tags'>
           {isMissing ? <em className='fc-tag fc-tag--missing'>Falta</em> : has ? <em className='fc-tag fc-tag--done'>Capturado</em> : null}
           {client.unassigned ? <em className='fc-tag'>Sin asignación</em> : null}
@@ -278,7 +279,7 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
         <span className='fc-amount__box'>
           <b aria-hidden='true'>$</b>
           <input id={inputId} inputMode='decimal' autoComplete='off' value={value} placeholder='Escribe monto'
-            readOnly={readOnly} onChange={(event) => onDraft(client.partnerId, event.target.value)}
+            readOnly={readOnly || Boolean(client.products?.length)} onChange={(event) => onDraft(client.partnerId, event.target.value)}
             onBlur={() => onSettle(client.partnerId)}
             aria-labelledby={`${nameId} ${labelId}`} aria-invalid={invalid || undefined} aria-describedby={invalid || keepsSaved ? errorId : undefined} />
           <span className='fc-amount__suffix' aria-hidden='true'>MXN</span>
@@ -302,9 +303,25 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
   );
 });
 
+const captureDecimal = /^\d+(\.\d{1,6})?$/;
+const captureMoney = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+const decimalText = (value) => String(value ?? '').trim().replace(',', '.');
+const scaledDecimal = (value) => {
+  const [whole, fraction = ''] = value.split('.');
+  return BigInt(whole + fraction.padEnd(6, '0'));
+};
+const lineAmount = (quantity, unitPrice) => {
+  if (!captureDecimal.test(quantity) || !captureDecimal.test(unitPrice)) return null;
+  const cents = (scaledDecimal(quantity) * scaledDecimal(unitPrice) + 5000000000n) / 10000000000n;
+  return Number(cents) / 100;
+};
+
 function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, onSetProductPlant, onSaveProducts }) {
-  const products = client.products || [];
-  const [open, setOpen] = useState(products.length > 0);
+  const field = mode === 'forecast' ? 'forecast' : 'whatIf';
+  const hasEntry = (product) => mode === 'forecast' ? product.hasForecast : product.hasWhatIf;
+  const products = (client.products || []).filter((product) => !product.archived || hasEntry(product));
+  const [expanded, setExpanded] = useState(null);
+  const open = expanded ?? products.length > 0;
   const [adding, setAdding] = useState(false);
   const [source, setSource] = useState('odoo');
   const [odooId, setOdooId] = useState('');
@@ -313,11 +330,12 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   const [plantCode, setPlantCode] = useState('');
   const [values, setValues] = useState({});
   const [error, setError] = useState('');
-  const field = mode === 'forecast' ? 'forecast' : 'whatIf';
-  const valueFor = (product, key) => values[product.id]?.[key] ?? (
-    (mode === 'forecast' ? product.hasForecast : product.hasWhatIf)
-      ? String(product[`${field}${key === 'quantity' ? 'Quantity' : 'Amount'}`]) : ''
-  );
+  const valueFor = (product, key) => values[product.id]?.[key] ?? (hasEntry(product)
+    ? String(product[`${field}${key === 'quantity' ? 'Quantity' : 'UnitPrice'}`] ?? '') : '');
+  const amountFor = (product) => values[product.id]
+    ? lineAmount(decimalText(valueFor(product, 'quantity')), decimalText(valueFor(product, 'unitPrice')))
+    : hasEntry(product) ? product[`${field}Amount`] : null;
+  const total = products.reduce((sum, product) => sum + (amountFor(product) ?? 0), 0);
   const update = (id, key, value) => setValues((current) => ({ ...current, [id]: { ...current[id], [key]: value } }));
   const add = async () => {
     const selected = (catalog.products || []).find((item) => Number(item.id) === Number(odooId));
@@ -327,42 +345,45 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
     if (ok) { setAdding(false); setOdooId(''); setManualName(''); setUomCode(''); setPlantCode(''); setError(''); }
   };
   const save = async () => {
-    const decimal = /^\d+(\.\d{1,6})?$/;
-    const money = /^\d+(\.\d{1,2})?$/;
-    const numeric = (value) => {
-      const text = String(value || '').trim().replace(/[$\s]/g, '');
-      return text.includes(',') && !text.includes('.') && /^\d+,\d+$/.test(text) ? text.replace(',', '.') : text.replace(/,/g, '');
-    };
     const entries = products.filter((product) => values[product.id]).map((product) => ({
       clientProductId: product.id,
-      quantity: numeric(valueFor(product, 'quantity')), amount: numeric(valueFor(product, 'amount'))
+      quantity: decimalText(valueFor(product, 'quantity')), unitPrice: decimalText(valueFor(product, 'unitPrice'))
     }));
     if (!entries.length) return;
     if (products.some((product) => values[product.id] && !product.plantName)) {
       setError('Selecciona la planta antes de guardar la cantidad.'); return;
     }
-    if (entries.some((entry) => !decimal.test(entry.quantity) || !money.test(entry.amount))) {
-      setError('Captura una cantidad decimal y un monto válidos en cada producto modificado.'); return;
+    if (entries.some((entry) => !captureDecimal.test(entry.quantity) || !captureDecimal.test(entry.unitPrice)
+      || Math.max(Number(entry.quantity), Number(entry.unitPrice), lineAmount(entry.quantity, entry.unitPrice)) > 999999999999)) {
+      setError('Captura cantidad y precio unitario válidos, con hasta seis decimales y sin separadores de miles.'); return;
     }
-    const ok = await onSaveProducts(mode, entries.map((entry) => ({ ...entry, quantity: Number(entry.quantity), amount: Number(entry.amount) })));
+    const ok = await onSaveProducts(mode, entries);
     if (ok) { setValues({}); setError(''); }
   };
+  const remove = async (product) => {
+    if (!window.confirm(`¿Quitar ${product.name} del cliente? Se retirará su captura del periodo seleccionado.`)) return;
+    const ok = await onSaveProducts(mode, [{ clientProductId: product.id, remove: true }]);
+    if (ok) setError('');
+  };
   return (
-    <div className='fc-products'>
-      {!readOnly ? <p className='fc-help'>Elige un producto de Odoo o manual, asigna planta y UDM, y guarda su cantidad y monto. El total del cliente se calcula al guardar.</p> : null}
-      <button type='button' className='fc-products__toggle' onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+    <div className='fc-products' data-product-draft={adding || Object.keys(values).length > 0 || undefined}>
+      <button type='button' className='fc-products__toggle' onClick={() => setExpanded(!open)} aria-expanded={open}>
         <span>Productos y cantidades <b>{products.length}</b></span><LuChevronDown aria-hidden='true' />
       </button>
       {open ? <div className='fc-products__body'>
         {products.map((product) => <div className='fc-product' key={product.id}>
-          <div className='fc-product__name'><strong>{product.name}</strong><small>{product.source === 'manual' ? 'Manual' : 'Odoo'} · {product.uomName}</small>
+          <div className='fc-product__name'><strong>{product.name}</strong><small>{product.source === 'manual' ? 'Manual' : 'Odoo'} · {product.uomName}{product.archived ? ' · Retirado' : ''}</small>
             {product.plantName ? <small>Planta: {product.plantName}</small> : <label><span>Planta requerida</span><select disabled={readOnly} defaultValue='' onChange={(event) => event.target.value && onSetProductPlant(product.id, event.target.value)}><option value=''>Seleccionar…</option>{(catalog.plants || []).map((plant) => <option key={plant.code} value={plant.code}>{plant.name}</option>)}</select></label>}
           </div>
-          <label><span>Cantidad ({product.uomName})</span><input inputMode='decimal' value={valueFor(product, 'quantity')} readOnly={readOnly}
+          <label><span>Cantidad ({product.uomName})</span><input inputMode='decimal' value={valueFor(product, 'quantity')} readOnly={readOnly || product.archived}
             placeholder='0.000' onChange={(event) => update(product.id, 'quantity', event.target.value)} /></label>
-          <label><span>Monto (MXN)</span><input inputMode='decimal' value={valueFor(product, 'amount')} readOnly={readOnly}
-            placeholder='0.00' onChange={(event) => update(product.id, 'amount', event.target.value)} /></label>
+          <label><span>Costo unitario (MXN por {product.uomName})</span><input inputMode='decimal' value={valueFor(product, 'unitPrice')} readOnly={readOnly || product.archived}
+            placeholder='0.00' onChange={(event) => update(product.id, 'unitPrice', event.target.value)} /></label>
+          <div><small>Importe</small><br /><strong>{amountFor(product) === null ? '—' : captureMoney.format(amountFor(product))}</strong>
+            {!readOnly && !product.archived ? <><br /><button type='button' className='fc-btn fc-btn--ghost' disabled={Object.keys(values).length > 0} onClick={() => remove(product)}>Quitar</button></> : null}
+          </div>
         </div>)}
+        {products.length ? <p><strong>Total de productos del cliente: {captureMoney.format(total)}</strong></p> : null}
         {!products.length ? <p className='fc-help'>Agrega los productos que compra este cliente para capturar sus cantidades.</p> : null}
         {error ? <p className='fc-input-error' role='alert'>{error}</p> : null}
         {adding ? <div className='fc-product-add'>

@@ -35,7 +35,9 @@ export const salesController = {
         includeLines: req.query.includeLines !== 'false',
         forceRefresh: refreshAllowed
       });
-      res.json(data);
+      const stale = Date.now() - Date.parse(data.fetchedAt) > 5 * 60_000;
+      if (!wantsRefresh && !stale && req.query.fetchedAt === data.fetchedAt) return res.status(204).end();
+      res.json({ ...data, stale });
     } catch (error) {
       if (error.code === 'ODOO_NOT_CONFIGURED') {
         return res.status(503).json({ error: ODOO_NOT_CONFIGURED_MESSAGE, message: ODOO_NOT_CONFIGURED_MESSAGE, code: error.code });

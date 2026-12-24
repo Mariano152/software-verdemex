@@ -26,6 +26,56 @@ const sellerFilter = (column, sellerIds, values) => {
 const activeUnlock = (alias = '') => { const p = alias ? alias + '.' : ''; return `${p}revoked_at IS NULL AND (${p}expires_at IS NULL OR ${p}expires_at > NOW())`; };
 const ACTIVE_UNLOCK = activeUnlock();
 
+const saveProducts = ({ periodId, weekStart, sellerUserId, entries, updatedBy, names }) => withTransaction(async (client) => {
+  const monthly = periodId != null;
+  const detail = monthly ? 'forecast_product_entries' : 'what_if_product_commitments';
+  const totals = monthly ? 'forecast_entries' : 'what_if_commitments';
+  const scope = monthly ? 'period_id' : 'week_start';
+  const period = monthly ? periodId : weekStart;
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast-products:${sellerUserId}`]);
+  const rows = [];
+  const affected = new Set();
+  for (const entry of entries) {
+    const { rows: [product] } = await client.query(
+      'SELECT id, odoo_partner_id FROM forecast_client_products WHERE id=$1 AND seller_user_id=$2 AND active FOR UPDATE',
+      [entry.clientProductId, sellerUserId]
+    );
+    const partnerId = Number(product?.odoo_partner_id);
+    if (!product || !names.has(partnerId)) throw Object.assign(new Error('Producto no disponible'), { status: 403 });
+    if (entry.remove) {
+      const removed = await client.query(`DELETE FROM ${detail} WHERE ${scope}=$1 AND client_product_id=$2`, [period, product.id]);
+      await client.query('UPDATE forecast_client_products SET active=FALSE, updated_at=NOW() WHERE id=$1', [product.id]);
+      rows.push({ client_product_id: product.id, removed: true });
+      if (removed.rowCount) affected.add(partnerId);
+      continue;
+    } else {
+      const { rows: [row] } = await client.query(
+        `INSERT INTO ${detail} (${scope},client_product_id,quantity,unit_price,amount,updated_by)
+         SELECT $1,$2,$3,$4,round($3::numeric * $4::numeric,2),$5
+         WHERE EXISTS (SELECT 1 FROM forecast_client_product_plants WHERE client_product_id=$2)
+         ON CONFLICT (${scope},client_product_id) DO UPDATE
+         SET quantity=EXCLUDED.quantity,unit_price=EXCLUDED.unit_price,amount=EXCLUDED.amount,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+         RETURNING *`, [period, product.id, entry.quantity, entry.unitPrice, updatedBy]
+      );
+      if (!row) throw Object.assign(new Error('Selecciona la planta del producto'), { status: 400 });
+      rows.push(row);
+    }
+    affected.add(partnerId);
+  }
+  for (const partnerId of affected) {
+    await client.query(
+      `INSERT INTO ${totals} (${scope},seller_user_id,odoo_partner_id,customer_name,amount,updated_by)
+       SELECT $1,$2,$3,$4,COALESCE(SUM(e.amount),0),$5
+       FROM ${detail} e JOIN forecast_client_products cp ON cp.id=e.client_product_id
+       WHERE e.${scope}=$1 AND cp.seller_user_id=$2 AND cp.odoo_partner_id=$3
+       ON CONFLICT (${scope},seller_user_id,odoo_partner_id) DO UPDATE
+       SET amount=EXCLUDED.amount,customer_name=EXCLUDED.customer_name,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,
+      [period, sellerUserId, partnerId, names.get(partnerId).slice(0, 300), updatedBy]
+    );
+  }
+  return rows;
+});
+
 export const forecastModel = {
   async getOrCreatePeriod(year, month) {
     const result = await query(
@@ -145,20 +195,54 @@ export const forecastModel = {
     return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
   },
 
-  async listClientProducts(sellerIds = null) {
+  async listClientProducts(sellerIds = null, { includeArchived = false } = {}) {
     const values = [];
     const seller = sellerFilter('cp.seller_user_id', sellerIds, values);
     const result = await query(
       `SELECT cp.*, pp.plant_code, pp.plant_name FROM forecast_client_products cp
        LEFT JOIN forecast_client_product_plants pp ON pp.client_product_id=cp.id
-       WHERE cp.active = TRUE ${seller}
+       WHERE (${includeArchived ? 'TRUE' : 'cp.active = TRUE'}) ${seller}
        ORDER BY cp.odoo_partner_id, cp.product_name`, values
     );
     return result.rows;
   },
 
+  async importInvoiceProducts(sellerUserId, products) {
+    if (!products.length) return [];
+    const { rows } = await query(
+      `INSERT INTO forecast_client_products
+         (seller_user_id, odoo_partner_id, source, odoo_product_id, product_name, uom_code, uom_name)
+       SELECT $1, p.partner_id, 'odoo', p.product_id, p.name, p.uom_code, p.uom_name
+       FROM jsonb_to_recordset($2::jsonb) AS p(partner_id int, product_id int, name text, uom_code text, uom_name text)
+       ON CONFLICT (seller_user_id, odoo_partner_id, odoo_product_id) WHERE odoo_product_id IS NOT NULL DO NOTHING
+       RETURNING *`, [sellerUserId, JSON.stringify(products)]
+    );
+    return rows;
+  },
+
   async createClientProduct({ sellerUserId, partnerId, source, odooProductId, productName, uomCode, uomName, plantCode, plantName, createdBy, reuseManual, productNameKey }) {
     return withTransaction(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast-products:${sellerUserId}`]);
+      const restored = await client.query(
+        `UPDATE forecast_client_products cp SET active=TRUE, updated_at=NOW(),
+           uom_code=$3, uom_name=$6
+         WHERE seller_user_id=$1 AND odoo_partner_id=$2 AND NOT active
+           AND (uom_code=$3 OR ($4::int IS NOT NULL
+             AND NOT EXISTS (SELECT 1 FROM forecast_product_entries WHERE client_product_id=cp.id)
+             AND NOT EXISTS (SELECT 1 FROM what_if_product_commitments WHERE client_product_id=cp.id)))
+           AND (($4::int IS NOT NULL AND odoo_product_id=$4)
+             OR ($4::int IS NULL AND odoo_product_id IS NULL AND lower(product_name)=lower($5)))
+         RETURNING *`, [sellerUserId, partnerId, uomCode, odooProductId, productName, uomName.slice(0, 80)]
+      );
+      if (restored.rows[0]) {
+        const row = restored.rows[0];
+        await client.query(
+          `INSERT INTO forecast_client_product_plants (client_product_id,plant_code,plant_name) VALUES ($1,$2,$3)
+           ON CONFLICT (client_product_id) DO UPDATE SET plant_code=EXCLUDED.plant_code,plant_name=EXCLUDED.plant_name,updated_at=NOW()`,
+          [row.id, plantCode, plantName.slice(0, 200)]
+        );
+        return { ...row, plant_code: plantCode, plant_name: plantName };
+      }
       if (source === 'manual') {
         const key = productNameKey(productName);
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast-manual:${key}`]);
@@ -247,45 +331,7 @@ export const forecastModel = {
     return result.rows.map((row) => row.product_name);
   },
 
-  async upsertProductForecasts({ periodId, sellerUserId, entries, updatedBy }) {
-    return withTransaction(async (client) => {
-      const rows = [];
-      for (const entry of entries) {
-        const result = await client.query(
-          `INSERT INTO forecast_product_entries (period_id,client_product_id,quantity,amount,updated_by)
-           SELECT $1, cp.id, $4, $5, $6 FROM forecast_client_products cp
-           WHERE cp.id=$2 AND cp.seller_user_id=$3 AND cp.active=TRUE
-             AND EXISTS (SELECT 1 FROM forecast_client_product_plants pp WHERE pp.client_product_id=cp.id)
-           ON CONFLICT (period_id,client_product_id) DO UPDATE
-           SET quantity=EXCLUDED.quantity, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
-           RETURNING *`, [periodId, entry.clientProductId, sellerUserId, entry.quantity, entry.amount, updatedBy]
-        );
-        if (!result.rows[0]) throw Object.assign(new Error('Producto no disponible'), { status: 403 });
-        rows.push(result.rows[0]);
-      }
-      return rows;
-    });
-  },
-
-  async upsertProductWhatIfs({ sellerUserId, weekStart, entries, updatedBy }) {
-    return withTransaction(async (client) => {
-      const rows = [];
-      for (const entry of entries) {
-        const result = await client.query(
-          `INSERT INTO what_if_product_commitments (client_product_id,week_start,quantity,amount,updated_by)
-           SELECT cp.id, $3::date, $4, $5, $6 FROM forecast_client_products cp
-           WHERE cp.id=$1 AND cp.seller_user_id=$2 AND cp.active=TRUE
-             AND EXISTS (SELECT 1 FROM forecast_client_product_plants pp WHERE pp.client_product_id=cp.id)
-           ON CONFLICT (client_product_id,week_start) DO UPDATE
-           SET quantity=EXCLUDED.quantity, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
-           RETURNING *`, [entry.clientProductId, sellerUserId, weekStart, entry.quantity, entry.amount, updatedBy]
-        );
-        if (!result.rows[0]) throw Object.assign(new Error('Producto no disponible'), { status: 403 });
-        rows.push({ ...result.rows[0], week_start: toDateString(result.rows[0].week_start) });
-      }
-      return rows;
-    });
-  },
+  saveProducts,
 
   // ---------- Reaperturas (tablas de la migración 041) ----------
 
