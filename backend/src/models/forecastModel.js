@@ -25,6 +25,18 @@ const sellerFilter = (column, sellerIds, values) => {
 
 const activeUnlock = (alias = '') => { const p = alias ? alias + '.' : ''; return `${p}revoked_at IS NULL AND (${p}expires_at IS NULL OR ${p}expires_at > NOW())`; };
 const ACTIVE_UNLOCK = activeUnlock();
+const saveLegacyTotal = ({ periodId, weekStart, sellerUserId, entries, sql, params }) => withTransaction(async (client) => {
+  const detail = periodId != null ? 'forecast_product_entries' : 'what_if_product_commitments';
+  const scope = periodId != null ? 'period_id' : 'week_start';
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast-products:${sellerUserId}`]);
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM ${detail} e JOIN forecast_client_products cp ON cp.id=e.client_product_id
+     WHERE e.${scope}=$1 AND cp.seller_user_id=$2 AND cp.odoo_partner_id=ANY($3::int[]) LIMIT 1`,
+    [periodId ?? weekStart, sellerUserId, entries.map((entry) => entry.partnerId)]
+  );
+  if (rowCount) throw Object.assign(new Error('Actualiza los productos para cambiar el total del cliente.'), { status: 409 });
+  return client.query(sql, params);
+});
 
 const saveProducts = ({ periodId, weekStart, sellerUserId, entries, updatedBy, names }) => withTransaction(async (client) => {
   const monthly = periodId != null;
@@ -158,15 +170,15 @@ export const forecastModel = {
 
   /** Guarda en lote (una sola sentencia, atómica) las capturas de un vendedor. */
   async upsertForecasts({ periodId, sellerUserId, entries, updatedBy }) {
-    const result = await query(
-      `INSERT INTO forecast_entries (period_id,seller_user_id,odoo_partner_id,customer_name,amount,updated_by)
+    const result = await saveLegacyTotal({ periodId, sellerUserId, entries,
+      sql: `INSERT INTO forecast_entries (period_id,seller_user_id,odoo_partner_id,customer_name,amount,updated_by)
        SELECT $1, $2, e.partner_id, e.customer_name, e.amount, $6
        FROM unnest($3::int[], $4::varchar[], $5::numeric[]) AS e(partner_id, customer_name, amount)
        ON CONFLICT (period_id,seller_user_id,odoo_partner_id) DO UPDATE
        SET customer_name=EXCLUDED.customer_name, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
        RETURNING *`,
-      [periodId, sellerUserId, entries.map((e) => e.partnerId), entries.map((e) => e.customerName.slice(0, 300)), entries.map((e) => e.amount), updatedBy]
-    );
+      params: [periodId, sellerUserId, entries.map((e) => e.partnerId), entries.map((e) => e.customerName.slice(0, 300)), entries.map((e) => e.amount), updatedBy]
+    });
     return result.rows;
   },
 
@@ -183,15 +195,15 @@ export const forecastModel = {
   },
 
   async upsertWhatIfs({ sellerUserId, weekStart, entries, updatedBy }) {
-    const result = await query(
-      `INSERT INTO what_if_commitments (seller_user_id,odoo_partner_id,customer_name,week_start,amount,updated_by)
+    const result = await saveLegacyTotal({ weekStart, sellerUserId, entries,
+      sql: `INSERT INTO what_if_commitments (seller_user_id,odoo_partner_id,customer_name,week_start,amount,updated_by)
        SELECT $1, e.partner_id, e.customer_name, $5::date, e.amount, $6
        FROM unnest($2::int[], $3::varchar[], $4::numeric[]) AS e(partner_id, customer_name, amount)
        ON CONFLICT (seller_user_id,odoo_partner_id,week_start) DO UPDATE
        SET customer_name=EXCLUDED.customer_name, amount=EXCLUDED.amount, updated_by=EXCLUDED.updated_by, updated_at=NOW()
        RETURNING *`,
-      [sellerUserId, entries.map((e) => e.partnerId), entries.map((e) => e.customerName.slice(0, 300)), entries.map((e) => e.amount), weekStart, updatedBy]
-    );
+      params: [sellerUserId, entries.map((e) => e.partnerId), entries.map((e) => e.customerName.slice(0, 300)), entries.map((e) => e.amount), weekStart, updatedBy]
+    });
     return result.rows.map((row) => ({ ...row, week_start: toDateString(row.week_start) }));
   },
 
@@ -224,15 +236,11 @@ export const forecastModel = {
     return withTransaction(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`forecast-products:${sellerUserId}`]);
       const restored = await client.query(
-        `UPDATE forecast_client_products cp SET active=TRUE, updated_at=NOW(),
-           uom_code=$3, uom_name=$6
+        `UPDATE forecast_client_products SET active=TRUE, updated_at=NOW()
          WHERE seller_user_id=$1 AND odoo_partner_id=$2 AND NOT active
-           AND (uom_code=$3 OR ($4::int IS NOT NULL
-             AND NOT EXISTS (SELECT 1 FROM forecast_product_entries WHERE client_product_id=cp.id)
-             AND NOT EXISTS (SELECT 1 FROM what_if_product_commitments WHERE client_product_id=cp.id)))
            AND (($4::int IS NOT NULL AND odoo_product_id=$4)
-             OR ($4::int IS NULL AND odoo_product_id IS NULL AND lower(product_name)=lower($5)))
-         RETURNING *`, [sellerUserId, partnerId, uomCode, odooProductId, productName, uomName.slice(0, 80)]
+             OR ($4::int IS NULL AND odoo_product_id IS NULL AND uom_code=$3 AND lower(product_name)=lower($5)))
+         RETURNING *`, [sellerUserId, partnerId, uomCode, odooProductId, productName]
       );
       if (restored.rows[0]) {
         const row = restored.rows[0];

@@ -100,16 +100,18 @@ export function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) 
   const [uomCode, setUomCode] = useState('');
   const [quantity, setQuantity] = useState('');
   const [error, setError] = useState('');
+  const periodLabel = `${monthName(period.month).toLowerCase()} de ${period.year}`;
   const submit = async (event) => {
     event.preventDefault();
+    if (busy) return;
     const clean = String(quantity).trim().replace(',', '.');
     if (!productKey || !plantCode || !uomCode || !/^\d+(\.\d{1,6})?$/.test(clean)) { setError('Selecciona producto, planta y UDM, y captura una meta válida.'); return; }
-    const ok = await onSave({ plantCode, productKey, uomCode, quantity: Number(clean) });
+    const ok = await onSave({ year: period.year, month: period.month, plantCode, productKey, uomCode, quantity: Number(clean) });
     if (ok) { setQuantity(''); setError(''); }
   };
   return <section className='fc-card fc-plant-targets' aria-labelledby='fc-plant-target-title'>
     <header><div><span className='fc-eyebrow'>Planeación de producción</span><h3 id='fc-plant-target-title'>Metas por planta · {monthName(period.month)} {period.year}</h3></div></header>
-    <p className='fc-help'>Define cuánto se desea producir. La comparación usa únicamente las cantidades capturadas en el Forecast.</p>
+    <p className='fc-help'>La meta aplica a todo <strong>{periodLabel}</strong> y se compara con el Forecast de ese mes.</p>
     <form onSubmit={submit} className='fc-plant-target-form'>
       <label><span>Producto</span><select value={productKey} onChange={(event) => setProductKey(event.target.value)}>
         <option value=''>Seleccionar…</option>
@@ -119,10 +121,11 @@ export function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) 
       <label><span>Planta de Odoo</span><select value={plantCode} onChange={(event) => setPlantCode(event.target.value)}><option value=''>Seleccionar…</option>{(catalog.plants || []).map((plant) => <option key={plant.code} value={plant.code}>{plant.name}</option>)}</select></label>
       <label><span>UDM</span><select value={uomCode} onChange={(event) => setUomCode(event.target.value)}><option value=''>Seleccionar…</option>{(catalog.uoms || []).map((uom) => <option key={uom.code} value={uom.code}>{uom.name}</option>)}</select></label>
       <label><span>Meta mensual</span><input inputMode='decimal' value={quantity} onChange={(event) => setQuantity(event.target.value)} placeholder='Ej. 1000' /></label>
-      <button type='submit' className='fc-btn fc-btn--primary' disabled={busy}>Guardar meta</button>
+      <button type='submit' className='fc-btn fc-btn--primary' disabled={busy}>Guardar meta de {periodLabel}</button>
     </form>
     {error ? <p className='fc-input-error' role='alert'>{error}</p> : null}
     {rows.length ? <div className='fc-table-wrap table-scroll'><table className='fc-table'>
+      <caption className='sr-only'>Metas por planta de {periodLabel}</caption>
       <thead><tr><th>Planta</th><th>Producto</th><th>UDM</th><th>Meta</th><th>Forecast</th><th>Saldo</th></tr></thead>
       <tbody>{rows.map((row) => <tr key={row.key}><th>{row.plantName}</th><td>{row.productName || 'Meta general'}</td><td>{row.uomName}</td>
         {[row.target, row.forecast, row.available].map((value, index) => <td key={index} title={exactQuantity(value)}>{compactQuantity(value)}</td>)}

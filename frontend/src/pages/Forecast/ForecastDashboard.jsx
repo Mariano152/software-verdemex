@@ -131,11 +131,14 @@ export default function ForecastDashboard() {
   const handleAddProduct = async (payload) => {
     setBusy(true);
     try {
-      await createClientProduct(payload);
+      const result = await createClientProduct(payload);
       if (payload.source === 'manual' && !payload.reuseManual) {
         setProductCatalog((current) => ({ ...current, manualProducts: [...(current.manualProducts || []), payload.productName] }));
       }
-      notify('success', 'Producto agregado', 'Ya puedes capturar su cantidad y monto.');
+      const unit = result?.product;
+      notify('success', 'Producto agregado', unit?.uom_code && unit.uom_code !== payload.uomCode
+        ? `Se restauró con su unidad original: ${unit.uom_name}.`
+        : 'Ya puedes capturar su cantidad y costo unitario.');
       await load();
       return true;
     } catch (addError) {
@@ -167,8 +170,14 @@ export default function ForecastDashboard() {
   };
 
   const handleSavePlantTarget = async (target) => {
+    if (target.year !== year || target.month !== month || loading || busy) return false;
     setBusy(true);
-    try { await savePlantTarget({ year, month, ...target }); notify('success', 'Meta guardada', 'La gráfica por planta fue actualizada.'); await load(); return true; }
+    try {
+      await savePlantTarget(target);
+      notify('success', 'Meta guardada', `Se guardó la meta de ${monthName(target.month).toLowerCase()} de ${target.year}.`);
+      await load();
+      return true;
+    }
     catch (targetError) { notify('error', 'No se guardó la meta', targetError.message); return false; }
     finally { setBusy(false); }
   };
@@ -288,6 +297,8 @@ export default function ForecastDashboard() {
       {dirty ? <p className='fc-draft-hint' role='note'>Tienes cambios sin guardar: guarda o descarta antes de cambiar de mes o de vista.</p> : null}
       {data?.odoo.realFetchedAt && data.odoo.realAvailable && data.odoo.comparisonAvailable ? <p className='fc-help'>Última sincronización de facturación: {dateTimeLabel(data.odoo.realFetchedAt)}</p> : null}
       {data?.odoo.comparisonAvailable === false ? <p className='fc-warning' role='status'>No se pudo consultar la facturación del periodo comparativo.</p> : null}
+      {tab === 'registrar' && data?.odoo.productHistoryAvailable === false ? <p className='fc-warning' role='status'>Odoo no devolvió el historial reciente para completar los productos de los clientes.</p> : null}
+      {tab === 'registrar' && data?.odoo.productHistoryTruncated ? <p className='fc-warning' role='status'>Odoo devolvió un historial parcial. Es posible que falten productos de algunos clientes.</p> : null}
       {data?.odoo.realStale ? <p className='fc-warning' role='status'>La facturación lleva más de 5 minutos sin actualizarse. Se muestra la última copia disponible.</p> : null}
 
       <div className='fc-tabs' role='tablist' aria-label='Forecast'>
@@ -359,8 +370,9 @@ export default function ForecastDashboard() {
             {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading} /> : null}
             {tab === 'cantidades' && !sessionChanged ? (
               <div className='fc-summary-view'>
-                {viewer.canManage ? <PlantTargetEditor key={`${year}-${month}`} catalog={productCatalog} period={data.period}
-                  rows={(showTeam ? data.team : data.mine)?.plantSummary || []} onSave={handleSavePlantTarget} busy={busy || loading} /> : null}
+                {viewer.canManage ? <PlantTargetEditor key={`${data.period.year}-${data.period.month}`} catalog={productCatalog} period={data.period}
+                  rows={(showTeam ? data.team : data.mine)?.plantSummary || []} onSave={handleSavePlantTarget}
+                  busy={busy || loading || data.period.year !== year || data.period.month !== month} /> : null}
                 <QuantitySummary scope={showTeam ? data.team : data.mine} weeks={data.comparisonRange.weeks} catalog={productCatalog} />
               </div>
             ) : null}

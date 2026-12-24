@@ -17,6 +17,17 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   const [filter, setFilter] = useState(() => ((mine.clients || []).some((c) => isClientMissing(c, MODES[mode].has)) ? 'missing' : 'all'));
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState({ forecast: {}, whatif: {} });
+  const [productDrafts, setProductDrafts] = useState({});
+  const onProductDraft = useCallback((partnerId, active) => {
+    setProductDrafts((current) => {
+      if (Boolean(current[partnerId]) === active) return current;
+      const next = { ...current };
+      if (active) next[partnerId] = true;
+      else delete next[partnerId];
+      return next;
+    });
+  }, []);
+  const hasProductDraft = Object.keys(productDrafts).length > 0;
   const [invalid, setInvalid] = useState([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [limit, setLimit] = useState(PAGE);
@@ -49,7 +60,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
   const changeCount = pending.entries.length + pending.invalid.length;
 
   // El tablero bloquea cambiar de periodo mientras haya cambios sin guardar.
-  useEffect(() => { onDirtyChange?.(changeCount > 0); }, [changeCount, onDirtyChange]);
+  useEffect(() => { onDirtyChange?.(changeCount > 0 || hasProductDraft); }, [changeCount, hasProductDraft, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const onDraft = useCallback((partnerId, value) => {
@@ -165,7 +176,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
           <>
             <p className='fc-summary__missing'>Faltan: {summary.missing.slice(0, 3).map((m) => m.name).join(', ')}{missingCount > 3 ? ` y ${missingCount - 3} más` : ''}</p>
             {editable
-              ? <button type='button' className='fc-btn fc-btn--primary fc-summary__go' onClick={goToMissing}><LuArrowDown aria-hidden='true' /> Ir a lo que falta</button>
+              ? <button type='button' className='fc-btn fc-btn--primary fc-summary__go' disabled={hasProductDraft} onClick={goToMissing}><LuArrowDown aria-hidden='true' /> Ir a lo que falta</button>
               : <p className='fc-summary__closed' role='note'><LuLock aria-hidden='true' /> {closedText}</p>}
           </>
         ) : null}
@@ -176,19 +187,19 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
         <header className='fc-capture__head'>
           <div className='fc-segment' role='group' aria-label='Qué vas a capturar'>
             {Object.entries(MODES).map(([key, item]) => (
-              <button key={key} type='button' aria-pressed={mode === key} onClick={() => switchMode(key)} disabled={changeCount > 0 && mode !== key}>{item.label}</button>
+              <button key={key} type='button' aria-pressed={mode === key} onClick={() => switchMode(key)} disabled={(changeCount > 0 || hasProductDraft) && mode !== key}>{item.label}</button>
             ))}
           </div>
           {mode === 'whatif' ? (
             <label className='fc-field fc-field--inline'>
               <span>Semana</span>
-              <select value={week.start} onChange={(e) => onWeekChange(e.target.value)} disabled={changeCount > 0} aria-describedby={changeCount > 0 ? weekHintId : undefined}>
+              <select value={week.start} onChange={(e) => onWeekChange(e.target.value)} disabled={changeCount > 0 || hasProductDraft} aria-describedby={changeCount > 0 || hasProductDraft ? weekHintId : undefined}>
                 {weekOptions.map((option) => <option key={option} value={option}>{weekLabel(option)}{option === data.currentWeek ? ' (actual)' : ''}</option>)}
               </select>
             </label>
           ) : null}
         </header>
-        {changeCount > 0 ? <p id={weekHintId} className='fc-help'>Guarda o descarta tus cambios para cambiar de pestaña, semana o mes.</p> : null}
+        {changeCount > 0 || hasProductDraft ? <p id={weekHintId} className='fc-help'>Guarda o descarta tus cambios antes de cambiar de vista, periodo o filtro.</p> : null}
         {mode === 'whatif' ? (
           <p className='fc-help'>Semana {weekLabel(week.start)}: {mine.completeness.weekCaptured} de {mine.completeness.total} clientes con compromiso.</p>
         ) : null}
@@ -196,14 +207,14 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
 
         <div className='fc-toolbar'>
           {hideStatus ? null : <div className='fc-filter' role='group' aria-label='Filtrar clientes'>
-            <button type='button' aria-pressed={filter === 'missing'} className='is-missing' onClick={() => { setFilter('missing'); setLimit(PAGE); }}>Faltan <b className='fc-num'>{counts.missing}</b></button>
-            <button type='button' aria-pressed={filter === 'done'} onClick={() => { setFilter('done'); setLimit(PAGE); }}>Capturados <b className='fc-num'>{counts.done}</b></button>
-            <button type='button' aria-pressed={filter === 'all'} onClick={() => { setFilter('all'); setLimit(PAGE); }}>Todos <b className='fc-num'>{clients.length}</b></button>
+            <button type='button' disabled={hasProductDraft} aria-pressed={filter === 'missing'} className='is-missing' onClick={() => { setFilter('missing'); setLimit(PAGE); }}>Faltan <b className='fc-num'>{counts.missing}</b></button>
+            <button type='button' disabled={hasProductDraft} aria-pressed={filter === 'done'} onClick={() => { setFilter('done'); setLimit(PAGE); }}>Capturados <b className='fc-num'>{counts.done}</b></button>
+            <button type='button' disabled={hasProductDraft} aria-pressed={filter === 'all'} onClick={() => { setFilter('all'); setLimit(PAGE); }}>Todos <b className='fc-num'>{clients.length}</b></button>
           </div>}
           <label className='fc-search' htmlFor={searchId}>
             <LuSearch aria-hidden='true' />
             <span className='sr-only'>Buscar cliente</span>
-            <input id={searchId} type='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Buscar cliente' />
+            <input id={searchId} type='search' value={search} disabled={hasProductDraft} onChange={(e) => setSearch(e.target.value)} placeholder='Buscar cliente' />
           </label>
           {pool.length ? <button type='button' className='fc-btn fc-btn--ghost fc-unassigned-shortcut' onClick={goToUnassigned}><LuUsers aria-hidden='true' /> Sin asignar <b className='fc-num'>{pool.length}</b></button> : null}
         </div>
@@ -219,7 +230,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
                   <ClientRow key={client.partnerId} client={client} mode={mode} monthLabel={monthLabel} week={week}
                     value={value !== undefined ? value : saved} onDraft={onDraft} onSettle={onSettle} readOnly={!editable || saving} hideStatus={hideStatus}
                     invalid={invalid.includes(client.partnerId)} dirty={value !== undefined && value.trim() !== '' && value !== saved}
-                    productCatalog={productCatalog} onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
+                    productCatalog={productCatalog} onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} onProductDraft={onProductDraft} />
                 );
               })}
             </ul>
@@ -231,7 +242,7 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
           <div className='fc-empty' ref={listRef}>
             <LuCircleCheck aria-hidden='true' />
             <p>{activeFilter === 'missing' ? '¡No te falta ningún cliente!' : clients.length ? 'Ningún cliente coincide con la búsqueda.' : 'Todavía no tienes clientes vinculados en Odoo.'}</p>
-            {activeFilter !== 'all' ? <button type='button' className='fc-btn fc-btn--ghost' onClick={() => setFilter('all')}>Ver todos</button> : null}
+            {activeFilter !== 'all' ? <button type='button' className='fc-btn fc-btn--ghost' disabled={hasProductDraft} onClick={() => setFilter('all')}>Ver todos</button> : null}
           </div>
         )}
       </section>
@@ -240,20 +251,20 @@ export default function MyCapture({ data, mine, captureAs, week, weekOptions, on
         <div ref={poolRef} className='fc-pool-anchor'>
           <UnassignedPool key={poolKey} pool={pool} mode={mode} drafts={modeDrafts} onDraft={onDraft} onSettle={onSettle}
             readOnly={!editable || saving} invalid={invalid} monthLabel={monthLabel}
-            productCatalog={productCatalog} onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
+            productCatalog={productCatalog} onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} onProductDraft={onProductDraft} hasProductDraft={hasProductDraft} />
         </div>
       ) : null}
 
       <div className={`fc-savebar ${changeCount ? 'is-visible' : ''}`} role='region' aria-label='Cambios sin guardar' hidden={!changeCount}>
         <p>{changeCount} cambio{changeCount === 1 ? '' : 's'} sin guardar{pending.invalid.length ? ` · ${pending.invalid.length} con cantidad inválida` : ''}</p>
         <button type='button' className='fc-btn fc-btn--ghost' onClick={discard} disabled={saving}><LuUndo2 aria-hidden='true' /> Descartar</button>
-        <button type='button' className='fc-btn fc-btn--primary' onClick={save} disabled={saving || !editable}><LuSave aria-hidden='true' /> {saving ? 'Guardando…' : 'Guardar'}</button>
+        <button type='button' className='fc-btn fc-btn--primary' onClick={save} disabled={saving || !editable || hasProductDraft}><LuSave aria-hidden='true' /> {saving ? 'Guardando…' : 'Guardar'}</button>
       </div>
     </div>
   );
 }
 
-const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts }) {
+const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, value, onDraft, onSettle, readOnly, invalid, dirty, hideStatus, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts, onProductDraft }) {
   const rowId = useId();
   const inputId = `${rowId}-input`;
   const nameId = `${rowId}-name`;
@@ -279,7 +290,7 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
         <span className='fc-amount__box'>
           <b aria-hidden='true'>$</b>
           <input id={inputId} inputMode='decimal' autoComplete='off' value={value} placeholder='Escribe monto'
-            readOnly={readOnly || Boolean(client.products?.length)} onChange={(event) => onDraft(client.partnerId, event.target.value)}
+            readOnly={readOnly || client.products?.some((product) => !product.archived || (mode === 'forecast' ? product.hasForecast : product.hasWhatIf))} onChange={(event) => onDraft(client.partnerId, event.target.value)}
             onBlur={() => onSettle(client.partnerId)}
             aria-labelledby={`${nameId} ${labelId}`} aria-invalid={invalid || undefined} aria-describedby={invalid || keepsSaved ? errorId : undefined} />
           <span className='fc-amount__suffix' aria-hidden='true'>MXN</span>
@@ -298,7 +309,7 @@ const ClientRow = memo(function ClientRow({ client, mode, monthLabel, week, valu
         </div>
       )}
       <ProductCapture key={mode} client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
-        onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
+        onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} onProductDraft={onProductDraft} />
     </li>
   );
 });
@@ -316,7 +327,7 @@ const lineAmount = (quantity, unitPrice) => {
   return Number(cents) / 100;
 };
 
-function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, onSetProductPlant, onSaveProducts }) {
+function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, onSetProductPlant, onSaveProducts, onProductDraft }) {
   const field = mode === 'forecast' ? 'forecast' : 'whatIf';
   const hasEntry = (product) => mode === 'forecast' ? product.hasForecast : product.hasWhatIf;
   const products = (client.products || []).filter((product) => !product.archived || hasEntry(product));
@@ -330,6 +341,10 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
   const [plantCode, setPlantCode] = useState('');
   const [values, setValues] = useState({});
   const [error, setError] = useState('');
+  const partnerId = client.partnerId;
+  const productDraft = adding || Object.keys(values).length > 0;
+  useEffect(() => { onProductDraft(partnerId, productDraft); }, [onProductDraft, partnerId, productDraft]);
+  useEffect(() => () => onProductDraft(partnerId, false), [onProductDraft, partnerId]);
   const valueFor = (product, key) => values[product.id]?.[key] ?? (hasEntry(product)
     ? String(product[`${field}${key === 'quantity' ? 'Quantity' : 'UnitPrice'}`] ?? '') : '');
   const amountFor = (product) => values[product.id]
@@ -404,14 +419,17 @@ function ProductCapture({ client, mode, readOnly, catalog = {}, onAddProduct, on
         </div> : null}
         <div className='fc-products__actions'>
           {!adding ? <button type='button' className='fc-btn fc-btn--ghost' disabled={readOnly} onClick={() => setAdding(true)}><LuPlus /> Agregar producto</button> : null}
-          {Object.keys(values).length ? <button type='button' className='fc-btn fc-btn--primary' disabled={readOnly} onClick={save}><LuSave /> Guardar productos</button> : null}
+          {Object.keys(values).length ? <>
+            <button type='button' className='fc-btn fc-btn--ghost' disabled={readOnly} onClick={() => { setValues({}); setError(''); }}>Descartar productos</button>
+            <button type='button' className='fc-btn fc-btn--primary' disabled={readOnly} onClick={save}><LuSave /> Guardar productos</button>
+          </> : null}
         </div>
       </div> : null}
     </div>
   );
 }
 
-function UnassignedPool({ pool, mode, readOnly, invalid, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts }) {
+function UnassignedPool({ pool, mode, readOnly, invalid, productCatalog, onAddProduct, onSetProductPlant, onSaveProducts, onProductDraft, hasProductDraft }) {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const searchId = useId();
@@ -432,14 +450,14 @@ function UnassignedPool({ pool, mode, readOnly, invalid, productCatalog, onAddPr
       <label className='fc-search' htmlFor={searchId}>
         <LuSearch aria-hidden='true' />
         <span className='sr-only'>Buscar cliente sin asignación</span>
-        <input id={searchId} type='search' value={search} onChange={(e) => setSearch(e.target.value)} placeholder='Buscar cliente sin asignación' />
+        <input id={searchId} type='search' value={search} disabled={hasProductDraft} onChange={(e) => setSearch(e.target.value)} placeholder='Buscar cliente sin asignación' />
       </label>
       <ul className='fc-pool__list'>
         {items.map((client) => (
           <li className='fc-pool__row' key={client.partnerId}>
             <strong>{client.name}</strong>
             <ProductCapture key={mode} client={client} mode={mode} readOnly={readOnly} catalog={productCatalog}
-              onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} />
+              onAddProduct={onAddProduct} onSetProductPlant={onSetProductPlant} onSaveProducts={onSaveProducts} onProductDraft={onProductDraft} />
           </li>
         ))}
       </ul>
