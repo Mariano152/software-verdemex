@@ -1,3 +1,4 @@
+import HorizontalScroll from './HorizontalScroll';
 import { useState } from 'react';
 import { LuChartBar } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
@@ -88,24 +89,24 @@ export function ForecastVsRealChart({ totals }) {
 }
 
 
-function PlantValues({ row, scale }) {
+function PlantValues({ row }) {
   const { target, forecast } = row;
   const delta = target == null ? null : Number((forecast - target).toFixed(6));
   return <>
     <td>{quantity(target)}</td>
     <td>{quantity(forecast)}</td>
     <td className={delta > 0 ? 'is-bad' : ''}>{delta > 0 ? '+' : ''}{quantity(delta)}</td>
-    <td>{target > 0 ? pctLabel(100 * forecast / target) : '—'}</td>
-    <td aria-hidden="true">
-      <i style={{ width: (target ?? 0) / scale * 100 + '%' }} />
-      <i className="is-forecast" style={{ width: forecast / scale * 100 + '%' }} />
-    </td>
+    <td>{target > 0 ? <>
+      {pctLabel(100 * forecast / target)}
+      <span className="fc-progress-track" aria-hidden="true">
+        <i style={{ width: Math.min(100, 100 * forecast / target) + '%' }} />
+      </span>
+    </> : target === 0 ? 'Meta cero' : 'Sin meta'}</td>
   </>;
 }
 
 function PlantRows({ group }) {
   const [open, setOpen] = useState(false);
-  const scale = Math.max(group.target, group.forecast, ...group.products.flatMap(p => [p.target, p.forecast])) || 1;
   return <tbody>
     <tr>
       <th scope="row">
@@ -114,11 +115,11 @@ function PlantRows({ group }) {
           <small>{group.unit}{group.general != null && ' · Meta general'}</small>
         </button>
       </th>
-      <PlantValues row={group} scale={scale} />
+      <PlantValues row={group} />
     </tr>
     {open && group.products.map(product => <tr key={product.key}>
       <th scope="row">{product.productName}</th>
-      <PlantValues row={product} scale={scale} />
+      <PlantValues row={product} />
     </tr>)}
   </tbody>;
 }
@@ -126,14 +127,14 @@ function PlantRows({ group }) {
 export function PlantCapacityChart({ rows = [] }) {
   const groups = consolidatePlants(rows);
   return <ChartCard id="fc-ch-plants" title="Volumen por planta"
-    help="Selecciona una planta para ver sus productos. La diferencia es Forecast menos meta."
+    help="Abre una planta para ver sus productos. Un valor negativo indica cuánto falta y uno positivo cuánto excede la meta. La barra se llena al 100%."
     empty={!groups.length && 'Sin metas ni cantidades para esta selección.'}>
-    <div className="fc-volume-wrap" tabIndex={0} role="region" aria-label="Volumen por planta">
+    <HorizontalScroll label="Volumen por planta">
       <table className="fc-volume">
-        <thead><tr><th>Planta / Producto</th><th>Meta</th><th>Forecast</th><th>Diferencia</th><th>Avance</th><th>Meta vs. Forecast</th></tr></thead>
+        <thead><tr><th>Planta / Producto</th><th>Meta</th><th>Forecast</th><th>Diferencia</th><th>Avance de la meta</th></tr></thead>
         {groups.map(group => <PlantRows key={group.key} group={group} />)}
       </table>
-    </div>
+    </HorizontalScroll>
   </ChartCard>;
 }
 

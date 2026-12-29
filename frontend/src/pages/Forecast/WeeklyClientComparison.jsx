@@ -1,3 +1,4 @@
+import HorizontalScroll from './HorizontalScroll';
 import { useEffect, useState } from 'react';
 import { LuSearch } from 'react-icons/lu';
 import { isoWeekLabel, money } from './forecastUtils';
@@ -40,7 +41,7 @@ export default function WeeklyClientComparison({ clients = [], range, onRangeCha
           ))}
         </div>
       </div>
-      <div className='fc-table-wrap table-scroll' role='region' aria-label='Comparativo semanal por cliente' tabIndex={0}>
+      <HorizontalScroll label="Comparativo semanal por cliente">
         <table className='fc-table fc-weekly-table'>
           <thead><tr><th scope='col'>Cliente / concepto</th>{weeks.map((week) => <th key={week} scope='col' title={week}>{isoWeekLabel(week)}</th>)}</tr></thead>
           <tbody>
@@ -57,7 +58,7 @@ export default function WeeklyClientComparison({ clients = [], range, onRangeCha
             {!visibleRows.length ? <tr><td className='fc-weekly-no-results' colSpan={weeks.length + 1}>No encontramos clientes con “{clientSearch}”.</td></tr> : null}
           </tbody>
         </table>
-      </div>
+      </HorizontalScroll>
     </section>
   );
 }

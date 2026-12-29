@@ -577,7 +577,40 @@ html:has(.fc), .page-content:has(.fc) { scroll-padding-top: 88px; }
 .fc-volume tbody tr:hover { background: #f3f8f4; }
 .fc-volume tr + tr th { padding-left: 1.65rem; font-weight: 400; }
 .fc-volume td:last-child { width: 21%; }
-.fc-volume i { display: block; height: 5px; background: #7656a7; border-radius: 2px; margin: 3px 0; }
-.fc-volume thead th:nth-child(2) { color: #7656a7; }
-.fc-volume thead th:nth-child(3) { color: var(--color-primary-dark); }
 .fc-volume td.is-bad { color: #ae342b; }
+
+.fc-card, .fc-scroll, .fc-scroll .table-scroll { min-width: 0; max-width: 100%; }
+.fc-plant-targets { grid-template-columns: minmax(0, 1fr); }
+.fc .fc-card :is(.fc-table, .fc-volume) thead th {
+  background: #164728;
+  color: #fff;
+  font-weight: 700;
+  border-color: #52775b;
+}
+.fc-scroll .table-scroll { scrollbar-width: auto; scrollbar-color: #27623e #e5eee7; }
+.fc-scroll table { overflow: visible; border-collapse: separate; border-spacing: 0; }
+.fc-scroll .fc-table { width: max-content; min-width: 100%; }
+.fc-scroll table tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: clamp(110px, 30vw, 240px);
+  max-width: clamp(120px, 32vw, 300px);
+  background: #fff;
+  overflow-wrap: anywhere;
+  box-shadow: 1px 0 #cddcd1;
+}
+.fc-scroll table thead tr > th:first-child { z-index: 3; }
+.fc-scroll-tools { display: flex; align-items: center; gap: .75rem; margin-bottom: .5rem; }
+.fc-scroll-tools button { background: #164728; color: white; border: 0; border-radius: 7px; font-size: 20px; width: 40px; height: 34px; cursor: pointer; }
+.fc-scroll-tools button:disabled { background: #e4ede6; color: #526457; cursor: default; }
+.fc-scroll-tools input[type=range] { flex: 1; min-width: 0; padding: 0; accent-color: #186038; cursor: pointer; }
+.fc-progress-track { display: inline-block; vertical-align: middle; margin-left: .6rem; width: 52%; height: 7px; border-radius: 5px; background: #dce6df; overflow: hidden; }
+.fc-progress-track i { display: block; height: 100%; background: #167447; }
+.fc-week-bars { display: flex; min-width: 100%; width: max-content; font-size: .82rem; text-align: center; }
+.fc-week-bars > div { flex: 1; min-width: 122px; padding: .5rem; }
+.fc-week-bars > div > div { display: flex; align-items: end; justify-content: center; height: 75px; margin: .4rem 0; border-bottom: 1px solid #aac2b0; }
+.fc-week-bars i { width: 32px; border-radius: 4px 4px 0 0; background: #17653a; }
+@media (max-width: 650px) {
+  .fc-scroll .fc-weekly-table th[scope=row] { flex-direction: column; gap: .25rem; }
+}
