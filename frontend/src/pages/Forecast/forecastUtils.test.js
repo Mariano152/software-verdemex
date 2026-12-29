@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  consolidatePlants, barScale, dateTimeLabel, dirtyEntries, executiveMetrics, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
+  consolidatePlants, plantCategories, barScale, dateTimeLabel, dirtyEntries, executiveMetrics, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
   progressTone, searchPool, sortClientsByCurrentReal, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, isoWeekLabel, gapText, weekWithoutCommitment
 } from './forecastUtils';
 
@@ -297,4 +297,17 @@ it('separa plantas y unidades sin duplicar la meta general ni el forecast', () =
   ]);
   expect(consolidatePlants([...rows, { ...base, productKey: null, target: 300, forecast: 120 }])[0])
     .toMatchObject({ target: 300, forecast: 120 });
+});
+
+it('agrupa productos por categoría y distingue metas faltantes de cero', () => {
+  expect(plantCategories([
+    { category: 'A', forecast: 100, target: 200 },
+    { category: 'A', forecast: 50, target: null },
+    { category: 'B', forecast: 1, target: 0 },
+    { category: 'C', forecast: 0, target: null }
+  ])).toMatchObject([
+    { name: 'A', forecast: 150, target: 200, missing: 1 },
+    { name: 'B', forecast: 1, target: 0, missing: 0 },
+    { name: 'C', forecast: 0, target: null, missing: 1 }
+  ]);
 });

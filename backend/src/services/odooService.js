@@ -209,12 +209,13 @@ export const odooService = {
   async getForecastProducts() {
     const rows = await searchReadAll(
       'product.product', [['active', '=', true], ['sale_ok', '=', true]],
-      ['name', 'default_code', 'uom_id'], 'name asc, id asc'
+      ['name', 'default_code', 'uom_id', 'categ_id'], 'name asc, id asc'
     );
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
       code: row.default_code || null,
+      category: relation(row.categ_id),
       odooUom: relation(row.uom_id)
     }));
   },

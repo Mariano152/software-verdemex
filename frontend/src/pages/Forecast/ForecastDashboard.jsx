@@ -173,12 +173,12 @@ export default function ForecastDashboard() {
     if (target.year !== year || target.month !== month || loading || busy) return false;
     setBusy(true);
     try {
-      await savePlantTarget(target);
-      notify('success', 'Meta guardada', `Se guardó la meta de ${monthName(target.month).toLowerCase()} de ${target.year}.`);
+      const result = await savePlantTarget(target);
+      notify('success', result.title, `Movimiento registrado en Notificaciones para ${monthName(target.month).toLowerCase()} de ${target.year}.`);
       await load();
       return true;
     }
-    catch (targetError) { notify('error', 'No se guardó la meta', targetError.message); return false; }
+    catch (targetError) { notify('error', 'No se aplicó el cambio', targetError.message); return false; }
     finally { setBusy(false); }
   };
 

@@ -328,3 +328,17 @@ export function consolidatePlants(rows) {
   }
   return Array.from(groups.values(), group => ({ ...group, target: group.general ?? group.target }));
 }
+
+export function plantCategories(products) {
+  const groups = new Map();
+  for (const product of products) {
+    const name = product.category;
+    if (!groups.has(name)) groups.set(name, { name, products: [], forecast: 0, target: null, missing: 0 });
+    const category = groups.get(name);
+    category.products.push(product);
+    category.forecast += product.forecast;
+    if (product.target == null) category.missing++;
+    else category.target = (category.target ?? 0) + product.target;
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}

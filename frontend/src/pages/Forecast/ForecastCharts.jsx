@@ -2,7 +2,7 @@ import HorizontalScroll from './HorizontalScroll';
 import { useState } from 'react';
 import { LuChartBar } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
-import { barScale, consolidatePlants, exactQuantity as quantity, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
+import { barScale, consolidatePlants, plantCategories, exactQuantity as quantity, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
 
 /**
  * Gráficas del Resumen. Barras horizontales en HTML/CSS dentro de ChartFrame (en móvil se ve la gráfica
@@ -95,7 +95,11 @@ function PlantValues({ row }) {
   return <>
     <td>{quantity(target)}</td>
     <td>{quantity(forecast)}</td>
-    <td className={delta > 0 ? 'is-bad' : ''}>{delta > 0 ? '+' : ''}{quantity(delta)}</td>
+    <td className={delta > 0 ? 'is-bad' : ''}>
+      {delta == null ? '—' : delta === 0 ? 'En meta' :
+        (delta > 0 ? 'Excede ' : 'Faltan ') + quantity(Math.abs(delta))}
+      {target > 0 && delta !== 0 && <small>{pctLabel(Math.abs(delta) / target * 100)}</small>}
+    </td>
     <td>{target > 0 ? <>
       {pctLabel(100 * forecast / target)}
       <span className="fc-progress-track" aria-hidden="true">
@@ -105,8 +109,28 @@ function PlantValues({ row }) {
   </>;
 }
 
-function PlantRows({ group }) {
-  const [open, setOpen] = useState(false);
+function CategoryRows({ category }) {
+  const [open, setOpen] = useState(true);
+  return <>
+    <tr className="fc-category">
+      <th scope="row">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? '▾ ' : '▸ '}{category.name}
+          <small>{category.products.length} prod.</small>
+          {category.missing > 0 && <small>{category.missing} sin meta</small>}
+        </button>
+      </th>
+      <PlantValues row={category} />
+    </tr>
+    {open && category.products.map(product => <tr key={product.key}>
+      <th scope="row">{product.productName}{!product.captured && <small>Sin captura</small>}</th>
+      <PlantValues row={product} />
+    </tr>)}
+  </>;
+}
+
+function PlantRows({ group, expanded }) {
+  const [open, setOpen] = useState(expanded);
   return <tbody>
     <tr>
       <th scope="row">
@@ -117,22 +141,20 @@ function PlantRows({ group }) {
       </th>
       <PlantValues row={group} />
     </tr>
-    {open && group.products.map(product => <tr key={product.key}>
-      <th scope="row">{product.productName}</th>
-      <PlantValues row={product} />
-    </tr>)}
+    {open && plantCategories(group.products).map(category =>
+      <CategoryRows key={category.name} category={category} />)}
   </tbody>;
 }
 
-export function PlantCapacityChart({ rows = [] }) {
+export function PlantCapacityChart({ rows = [], expanded }) {
   const groups = consolidatePlants(rows);
   return <ChartCard id="fc-ch-plants" title="Volumen por planta"
-    help="Abre una planta para ver sus productos. Un valor negativo indica cuánto falta y uno positivo cuánto excede la meta. La barra se llena al 100%."
+    help="Elige una planta para filtrar todo el detalle. Cada categoría suma las metas registradas y el Forecast de todos sus productos."
     empty={!groups.length && 'Sin metas ni cantidades para esta selección.'}>
     <HorizontalScroll label="Volumen por planta">
       <table className="fc-volume">
-        <thead><tr><th>Planta / Producto</th><th>Meta</th><th>Forecast</th><th>Diferencia</th><th>Avance de la meta</th></tr></thead>
-        {groups.map(group => <PlantRows key={group.key} group={group} />)}
+        <thead><tr><th>Planta / Categoría / Producto</th><th>Meta</th><th>Forecast</th><th>Diferencia</th><th>Avance de la meta</th></tr></thead>
+        {groups.map(group => <PlantRows key={group.key + expanded} expanded={expanded} group={group} />)}
       </table>
     </HorizontalScroll>
   </ChartCard>;

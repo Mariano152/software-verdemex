@@ -80,7 +80,7 @@ export const auditLogger = (req, res, next) => {
   res.json = (payload) => { responsePayload = sanitize(payload); return originalJson(payload); };
 
   res.on('finish', () => {
-    if (res.statusCode < 200 || res.statusCode >= 400 || !req.user) return;
+    if (res.locals.auditPersisted || res.statusCode < 200 || res.statusCode >= 400 || !req.user) return;
     const body = sanitize(req.body || {});
     const files = req.files ? Object.fromEntries(Object.entries(req.files).map(([key, list]) => [key, list.map((file) => ({ name: file.originalname, type: file.mimetype, size: file.size }))])) : undefined;
     const account = req.authUser || req.user;

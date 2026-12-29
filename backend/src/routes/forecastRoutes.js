@@ -24,6 +24,8 @@ router.patch('/client-products/:id/plant', forecastController.setClientProductPl
 router.put('/product-forecast', forecastController.saveProductForecast);
 router.put('/product-what-if', forecastController.saveProductWhatIf);
 router.put('/plant-target', manage, forecastController.savePlantTarget);
+router.patch('/plant-target', manage, forecastController.savePlantTarget);
+router.delete('/plant-target', manage, forecastController.savePlantTarget);
 // Cierre/apertura del mes y reaperturas individuales: solo forecast.manage.
 router.patch('/lock', manage, forecastController.setLock);
 router.get('/unlocks', manage, forecastController.listUnlocks);

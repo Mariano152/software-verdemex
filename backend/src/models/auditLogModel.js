@@ -1,8 +1,8 @@
 import { query } from '../config/database.js';
 
 export const auditLogModel = {
-  async create(entry) {
-    await query(
+  async create(entry, db = { query }) {
+    await db.query(
       `INSERT INTO audit_logs (user_id, user_email, username, user_name, module, action, entity_type, entity_id, title, method, path, status_code, request_data, response_data, ip_address, user_agent)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb,$15,$16)`,
       [entry.userId, entry.userEmail, entry.username, entry.userName, entry.module, entry.action, entry.entityType, entry.entityId, entry.title, entry.method, entry.path, entry.statusCode, JSON.stringify(entry.requestData || {}), JSON.stringify(entry.responseData || {}), entry.ipAddress, entry.userAgent]

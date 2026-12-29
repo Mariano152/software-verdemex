@@ -25,7 +25,7 @@ export const createClientProduct = (body) => forecastRequest('/forecast/client-p
 export const setClientProductPlant = (id, body) => forecastRequest(`/forecast/client-products/${encodeURIComponent(id)}/plant`, { method: 'PATCH', body });
 export const saveProductForecast = (body) => forecastRequest('/forecast/product-forecast', { method: 'PUT', body });
 export const saveProductWhatIf = (body) => forecastRequest('/forecast/product-what-if', { method: 'PUT', body });
-export const savePlantTarget = (body) => forecastRequest('/forecast/plant-target', { method: 'PUT', body });
+export const savePlantTarget = ({ method = 'PUT', ...body }) => forecastRequest('/forecast/plant-target', { method, body });
 export const setForecastLock = (body) => forecastRequest('/forecast/lock', { method: 'PATCH', body });
 export const grantUnlock = (body) => forecastRequest('/forecast/unlocks', { method: 'POST', body });
 export const revokeUnlock = (type, id) => forecastRequest(`/forecast/unlocks/${encodeURIComponent(type)}/${encodeURIComponent(id)}/revoke`, { method: 'PATCH' });

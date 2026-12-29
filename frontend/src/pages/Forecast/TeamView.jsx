@@ -1,3 +1,4 @@
+import HorizontalScroll from './HorizontalScroll';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { LuArrowLeft, LuChevronDown, LuCopy, LuLock, LuLockOpen, LuSearch, LuTimer, LuUsers, LuX } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
@@ -94,6 +95,42 @@ export default function TeamView({ data, onSelectSeller, onToggleLock, onOpenReo
   );
 }
 
+function TargetActions({ row, period, busy, onSave }) {
+  const [mode, setMode] = useState('');
+  const [value, setValue] = useState('');
+  const deleting = mode === 'DELETE';
+  const clean = value.trim().replace(',', '.');
+  const valid = /^\d+(\.\d{1,6})?$/.test(clean) && Number(clean) <= 999999999999 && Number(clean) !== row.target;
+  const submit = async event => {
+    event.preventDefault();
+    if (busy || (!deleting && !valid)) return;
+    const ok = await onSave({
+      method: mode, year: period.year, month: period.month, plantCode: row.plantCode,
+      productKey: row.productKey, uomCode: row.uomCode, previous: row.target.toFixed(6),
+      ...(deleting ? {} : { quantity: clean })
+    });
+    if (ok) setMode('');
+  };
+  return <form className="fc-target-actions" onSubmit={submit}
+    aria-label={row.plantName + ' · ' + (row.productName || 'Meta general')}>
+    {mode ? <>
+      {deleting ? <strong>¿Eliminar la meta de {exactQuantity(row.target)} {row.uomName}?</strong> :
+        <input aria-label="Nueva meta mensual" autoFocus inputMode="decimal" value={value}
+          onChange={event => setValue(event.target.value)} disabled={busy} />}
+      <button key="confirm" className={deleting ? 'fc-remove' : ''} type="submit" disabled={busy || (!deleting && !valid)}>
+        {deleting ? 'Sí, eliminar' : 'Guardar'}
+      </button>
+      <button type="button" disabled={busy} onClick={() => setMode('')}>Cancelar</button>
+    </> : <>
+      <button type="button" disabled={busy} onClick={() => {
+        setValue(row.target.toFixed(6).replace(/\.?0+$/, ''));
+        setMode('PATCH');
+      }}>Editar</button>
+      <button key="delete" type="button" disabled={busy} className="fc-remove" onClick={() => setMode('DELETE')}>Eliminar</button>
+    </>}
+  </form>;
+}
+
 export function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) {
   const [productKey, setProductKey] = useState('');
   const [plantCode, setPlantCode] = useState('');
@@ -106,7 +143,7 @@ export function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) 
     if (busy) return;
     const clean = String(quantity).trim().replace(',', '.');
     if (!productKey || !plantCode || !uomCode || !/^\d+(\.\d{1,6})?$/.test(clean)) { setError('Selecciona producto, planta y UDM, y captura una meta válida.'); return; }
-    const ok = await onSave({ year: period.year, month: period.month, plantCode, productKey, uomCode, quantity: Number(clean) });
+    const ok = await onSave({ year: period.year, month: period.month, plantCode, productKey, uomCode, quantity: clean });
     if (ok) { setQuantity(''); setError(''); }
   };
   return <section className='fc-card fc-plant-targets' aria-labelledby='fc-plant-target-title'>
@@ -124,13 +161,14 @@ export function PlantTargetEditor({ catalog = {}, period, rows, onSave, busy }) 
       <button type='submit' className='fc-btn fc-btn--primary' disabled={busy}>Guardar meta de {periodLabel}</button>
     </form>
     {error ? <p className='fc-input-error' role='alert'>{error}</p> : null}
-    {rows.length ? <div className='fc-table-wrap table-scroll'><table className='fc-table'>
+    {rows.some(row => row.target != null) ? <HorizontalScroll label="Metas por planta"><table className='fc-table'>
       <caption className='sr-only'>Metas por planta de {periodLabel}</caption>
-      <thead><tr><th>Planta</th><th>Producto</th><th>UDM</th><th>Meta</th><th>Forecast</th><th>Saldo</th></tr></thead>
-      <tbody>{rows.map((row) => <tr key={row.key}><th>{row.plantName}</th><td>{row.productName || 'Meta general'}</td><td>{row.uomName}</td>
+      <thead><tr><th>Planta</th><th>Producto</th><th>UDM</th><th>Meta</th><th>Forecast</th><th>Saldo</th><th>Acciones</th></tr></thead>
+      <tbody>{rows.filter(row => row.target != null).map((row) => <tr key={row.key}><th scope="row">{row.plantName}</th><td>{row.productName || 'Meta general'}</td><td>{row.uomName}</td>
         {[row.target, row.forecast, row.available].map((value, index) => <td key={index} title={exactQuantity(value)}>{compactQuantity(value)}</td>)}
+        <td><TargetActions key={row.target} row={row} period={period} busy={busy} onSave={onSave} /></td>
       </tr>)}</tbody>
-    </table></div> : null}
+    </table></HorizontalScroll> : null}
   </section>;
 }
 

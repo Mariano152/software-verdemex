@@ -41,3 +41,46 @@ export function forecastQuantityReport({ sellers, products, forecasts, commitmen
   }
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
+
+export const productNameKey = (name) => name.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ');
+
+export const plantSummary = (products, forecastRows, targets, weeklyRows, sellerIds = null) => {
+  const allowed = sellerIds ? new Set(sellerIds.map(Number)) : null;
+  const productById = new Map(products.map((row) => [Number(row.id), row]));
+  const grouped = new Map();
+  const ensure = (plantCode, plantName, uomCode, uomName, productKey, productName) => {
+    const key = JSON.stringify([plantCode, uomCode, productKey]);
+    if (!grouped.has(key)) grouped.set(key, { key, plantCode, plantName, uomCode, uomName, productKey, productName, target: null, forecast: 0, weekly: {}, captured: false });
+    return grouped.get(key);
+  };
+  targets.forEach((row) => {
+    const item = ensure(row.plant_code, row.plant_name, row.uom_code, row.uom_name, row.product_key, row.product_name);
+    item.target = Number(row.quantity);
+  });
+  const productRows = new Map();
+  const productRow = (product) => {
+    if (!product?.plant_code || (allowed && !allowed.has(Number(product.seller_user_id)))) return;
+    const id = Number(product.id);
+    if (!productRows.has(id)) {
+      const key = product.odoo_product_id ? `odoo:${product.odoo_product_id}` : `manual:${productNameKey(product.product_name)}`;
+      productRows.set(id, ensure(product.plant_code, product.plant_name, product.uom_code, product.uom_name, key, product.product_name));
+    }
+    return productRows.get(id);
+  };
+  products.filter(product => product.active).forEach(productRow);
+  weeklyRows.forEach(row => {
+    const item = productRow(productById.get(Number(row.client_product_id)));
+    if (item) item.weekly[row.week_start] = (item.weekly[row.week_start] ?? 0) + Number(row.quantity);
+  });
+  forecastRows.forEach((row) => {
+    const product = productById.get(Number(row.client_product_id));
+    const item = productRow(product);
+    if (!item) return;
+    item.captured = true;
+    item.forecast += Number(row.quantity) || 0;
+    const legacy = grouped.get(JSON.stringify([product.plant_code, product.uom_code, null]));
+    if (legacy) legacy.forecast += Number(row.quantity) || 0;
+  });
+  return [...grouped.values()].map((row) => ({ ...row, available: row.target === null ? null : row.target - row.forecast, utilization: row.target > 0 ? (row.forecast / row.target) * 100 : null }))
+    .sort((a, b) => a.plantName.localeCompare(b.plantName, 'es') || a.uomName.localeCompare(b.uomName, 'es'));
+};

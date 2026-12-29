@@ -1,5 +1,6 @@
+import { auditLogModel } from '../models/auditLogModel.js';
 import { forecastModel } from '../models/forecastModel.js';
-import { forecastQuantityReport } from '../utils/forecastQuantityReport.js';
+import { forecastQuantityReport, plantSummary, productNameKey } from '../utils/forecastQuantityReport.js';
 import { odooService } from '../services/odooService.js';
 import {
   MAX_PAST_WEEKS, buildSellerBlock, buildTeamTotals, canCaptureClient, computeUnassignedPool, forecastEditState, isPastMonth,
@@ -77,7 +78,7 @@ const minWeekFor = (today) => addDays(mondayOf(today), -7 * MAX_PAST_WEEKS);
 // Limita la lista enviada (el total se conserva) para no inflar la respuesta.
 const capList = (summary, max) => ({ ...summary, clients: summary.clients.slice(0, max), truncated: summary.clients.length > max });
 const ODOO_LINKS_ERROR = 'No pudimos verificar tus clientes en Odoo. Intenta de nuevo en unos minutos.';
-const productNameKey = (name) => name.trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/\s+/g, ' ');
+
 const UOMS = [
   ['t', 'Toneladas'], ['kg', 'Kilogramos'], ['g', 'Gramos'], ['l', 'Litros'], ['ml', 'Mililitros'],
   ['m3', 'Metros cúbicos'], ['pza', 'Piezas'], ['caja', 'Cajas'], ['saco', 'Sacos'],
@@ -146,33 +147,6 @@ const namesForProductCapture = async (user, entries, { periodId, weekStart }) =>
   if (named.error) return named;
   return { names: new Map(named.entries.map((entry) => [entry.partnerId, entry.customerName])) };
 };
-const plantSummary = (products, forecastRows, targets, sellerIds = null) => {
-  const allowed = sellerIds ? new Set(sellerIds.map(Number)) : null;
-  const productById = new Map(products.map((row) => [Number(row.id), row]));
-  const grouped = new Map();
-  const ensure = (plantCode, plantName, uomCode, uomName, productKey, productName) => {
-    const key = JSON.stringify([plantCode, uomCode, productKey]);
-    if (!grouped.has(key)) grouped.set(key, { key, plantCode, plantName, uomCode, uomName, productKey, productName, target: null, forecast: 0 });
-    return grouped.get(key);
-  };
-  targets.forEach((row) => {
-    const item = ensure(row.plant_code, row.plant_name, row.uom_code, row.uom_name, row.product_key, row.product_name);
-    item.target = Number(row.quantity);
-  });
-  forecastRows.forEach((row) => {
-    if (allowed && !allowed.has(Number(row.seller_user_id))) return;
-    const product = productById.get(Number(row.client_product_id));
-    if (!product?.plant_code) return;
-    const productKey = product.odoo_product_id ? `odoo:${product.odoo_product_id}` : `manual:${productNameKey(product.product_name)}`;
-    const item = ensure(product.plant_code, product.plant_name, product.uom_code, product.uom_name, productKey, product.product_name);
-    item.forecast += Number(row.quantity) || 0;
-    const legacy = grouped.get(JSON.stringify([product.plant_code, product.uom_code, null]));
-    if (legacy) legacy.forecast += Number(row.quantity) || 0;
-  });
-  return [...grouped.values()].map((row) => ({ ...row, available: row.target === null ? null : row.target - row.forecast, utilization: row.target > 0 ? (row.forecast / row.target) * 100 : null }))
-    .sort((a, b) => a.plantName.localeCompare(b.plantName, 'es') || a.uomName.localeCompare(b.uomName, 'es'));
-};
-
 /**
  * Bitácora (middleware/auditLogger.js): resumen con el actor (lo agrega el logger), el vendedor afectado
  * y el periodo/semana. No incluye cantidades.
@@ -412,7 +386,7 @@ export const forecastController = {
         mine = {
           ...block,
           quantities: quantities([self]),
-          plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, [self.id]) : undefined,
+          plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, weeklyProducts, [self.id]) : undefined,
           forecastStatus: forecastEditState({ period, unlocks: forSeller(forecastUnlocks, self.id), now, ended }),
           weekStatus: whatIfEditState({ weekStart, today, unlocks: forSeller(whatIfUnlocks, self.id), now }),
           // Solo si algo está cerrado: a quién pedirle la reapertura (nombres, sin correos ni permisos).
@@ -442,7 +416,7 @@ export const forecastController = {
         teamView = {
           totals: teamTotals, businessUnits: teamTotals.businessUnits, clients: teamTotals.clients,
           quantities: quantities(team),
-          plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, team.map((row) => row.id)) : undefined,
+          plantSummary: canSeeQuantities ? plantSummary(clientProducts, productForecasts, plantTargets, weeklyProducts, team.map((row) => row.id)) : undefined,
           sellers: blocks, filteredSellerId: single ? Number(team[0]?.id) || null : null,
           unassignedClients: capList(listUnassignedClients(pool, captures), 300)
         };
@@ -603,6 +577,41 @@ export const forecastController = {
       const year = integer(req.body.year), month = integer(req.body.month), quantity = productNumber(req.body.quantity, 6);
       const invalidPeriod = periodWindowError(year, month, mexicoDate());
       if (invalidPeriod) return res.status(400).json({ error: invalidPeriod });
+      const action = { PUT: 'agregar', PATCH: 'modificar', DELETE: 'eliminar' }[req.method];
+      const previous = productNumber(req.body.previous, 6);
+      const { plantCode, productKey, uomCode } = req.body;
+      const actor = req.authUser;
+      const record = async (client, target) => {
+        const before = action === 'agregar' ? null : previous;
+        const after = action === 'eliminar' ? null : Number(target.quantity);
+        const info = {
+          periodo: year + '-' + String(month).padStart(2, '0'), planta: target.plant_name,
+          producto: target.product_name || 'Meta general', unidad: target.uom_name
+        };
+        await auditLogModel.create({
+          userId: actor.id, userName: fullName(actor) || actor.username || req.user?.username,
+          userEmail: actor.email || req.user?.email, username: actor.username || req.user?.username,
+          module: 'forecast', action, entityType: 'plant_target', entityId: target.id,
+          title: `Meta ${info.periodo} · ${info.planta} · ${info.producto} · ${before ?? '—'} → ${after ?? '—'} ${info.unidad}`.slice(0, 500),
+          method: req.method, path: req.originalUrl.split('?')[0], statusCode: 200,
+          requestData: { ...info, metaAnterior: before }, responseData: { ...info, metaNueva: after },
+          ipAddress: req.ip, userAgent: req.get('user-agent')
+        }, client);
+      };
+      if (action !== 'agregar') {
+        if (previous === null || typeof plantCode !== 'string' || typeof uomCode !== 'string'
+          || (productKey !== null && (typeof productKey !== 'string' || !productKey))
+          || (action === 'modificar' && (quantity === null || quantity === previous))) {
+          return res.status(400).json({ error: 'Revisa la meta y proporciona una cantidad distinta para editar.' });
+        }
+        const period = await forecastModel.findPeriod(year, month);
+        if (!period) return res.status(404).json({ error: 'No existe el periodo.' });
+        const row = await forecastModel.changePlantTarget({
+          periodId: period.id, plantCode, productKey, uomCode, quantity, previous, action, updatedBy: actor.id
+        }, record);
+        res.locals.auditPersisted = true;
+        return res.json({ target: row, title: action === 'eliminar' ? 'Meta eliminada' : 'Meta modificada' });
+      }
       const uom = UOMS.find((item) => item.code === req.body.uomCode);
       const plants = await safe(odooService.getForecastPlants());
       const plant = plants?.find((item) => item.code === String(req.body.plantCode));
@@ -618,8 +627,12 @@ export const forecastController = {
       }
       if (!productName) return res.status(400).json({ error: 'Selecciona un producto del catálogo.' });
       const period = await forecastModel.getOrCreatePeriod(year, month);
-      const row = await forecastModel.upsertPlantTarget({ periodId: period.id, plantCode: plant.code, plantName: plant.name, productKey: requested, productName: productName.slice(0, 300), uomCode: uom.code, uomName: uom.name, quantity, updatedBy: req.authUser.id });
-      res.json({ target: row, title: 'Meta de planta guardada' });
+      const row = await forecastModel.changePlantTarget({
+        periodId: period.id, plantCode: plant.code, plantName: plant.name, productKey: requested,
+        productName: productName.slice(0, 300), uomCode: uom.code, uomName: uom.name, quantity, updatedBy: actor.id, action
+      }, record);
+      res.locals.auditPersisted = true;
+      res.json({ target: row, title: 'Meta creada' });
     } catch (error) {
       if (error.code === '42P01') return res.status(503).json({ error: 'Falta aplicar la migración de metas por producto.' });
       next(error);

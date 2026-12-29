@@ -8,8 +8,20 @@ const quantityCell = (value) => <span title={exactQuantity(value)}>{compactQuant
 export default function QuantitySummary({ scope, weeks = [], catalog }) {
   const [selectedUnit, setSelectedUnit] = useState('');
   const [selectedProduct, setSelectedProduct] = useState('');
-  const captured = scope?.quantities || [];
   const plants = scope?.plantSummary || [];
+  const [plant, setPlant] = useState('');
+  const plantOptions = new Map([
+    ...(catalog.plants || []).map(p => [p.code, p.name]),
+    ...plants.map(p => [p.plantCode, p.plantName])
+  ]);
+  const categories = new Map((catalog.products || []).map(p => ['odoo:' + p.id, p.category?.name]));
+  const plantRows = plants.filter(p => !plant || p.plantCode === plant)
+    .map(p => ({ ...p, category: categories.get(p.productKey) || 'Sin categoría' }));
+  const captured = plant ? plantRows.filter(p => p.productKey).map(p => ({
+    key: JSON.stringify([p.productKey.startsWith('odoo:') ? Number(p.productKey.slice(5)) : p.productKey, p.uomCode]),
+    name: p.productName, unit: p.uomCode, unitName: p.uomName, weekly: p.weekly || {},
+    forecast: p.captured ? p.forecast : null
+  })) : scope?.quantities || [];
   const capturedIds = new Set(captured.map((row) => JSON.parse(row.key)[0]));
   const catalogRows = [
     ...(catalog.products || []).map((product) => ({ id: Number(product.id), name: product.name, code: product.code, source: 'Odoo' })),
@@ -17,11 +29,11 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
   ];
   const products = [
     ...captured.map((row) => ({ ...row, ...catalogRows.find((item) => item.id === JSON.parse(row.key)[0]), key: row.key })),
-    ...catalogRows.filter((row) => !capturedIds.has(row.id)).map((row) => ({ ...row, key: String(row.id), weekly: {} }))
+    ...catalogRows.filter((row) => !plant && !capturedIds.has(row.id)).map((row) => ({ ...row, key: String(row.id), weekly: {} }))
   ].sort((a, b) => a.name.localeCompare(b.name, 'es'));
   const units = new Map([
     ...captured.map((row) => [row.unit, row.unitName]),
-    ...plants.map((row) => [row.uomCode, row.uomName])
+    ...plantRows.map((row) => [row.uomCode, row.uomName])
   ]);
   const rows = products.filter((row) => !selectedUnit || row.unit === selectedUnit);
   const active = rows.find((row) => row.key === selectedProduct) || rows.find((row) => row.unit) || rows[0];
@@ -30,7 +42,7 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
 
   const productTable = (
     <section className='fc-card fc-plant-targets'>
-      <h2>Cantidades por producto</h2>
+      <h2>Cantidades por producto{plant && " · " + plantOptions.get(plant)}</h2>
       <p className='fc-help'>Forecast mensual y compromisos por semana. El guion indica que falta la captura.</p>
       {rows.length ? <HorizontalScroll label="Cantidades por producto">
         <table className='fc-table'>
@@ -44,7 +56,18 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
     </section>
   );
   return <>
-    <section className='fc-card fc-plant-targets'>
+    <section className="fc-card fc-plant-filters">
+      <label className="fc-field fc-field--inline">
+        <span>Planta</span>
+        <select value={plant} onChange={event => {
+          setPlant(event.target.value);
+          setSelectedUnit('');
+          setSelectedProduct('');
+        }}>
+          <option value="">Todas las plantas</option>
+          {[...plantOptions].map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+      </label>
       <label className='fc-field fc-field--inline'>
         <span>Unidad de medida</span>
         <select value={selectedUnit} onChange={(event) => setSelectedUnit(event.target.value)}>
@@ -53,9 +76,9 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
         </select>
       </label>
     </section>
-    <PlantCapacityChart rows={plants.filter((row) => !selectedUnit || row.uomCode === selectedUnit)} />
+    <PlantCapacityChart expanded={!!plant} rows={plantRows.filter((row) => !selectedUnit || row.uomCode === selectedUnit)} />
     {active ? <section className='fc-card fc-chart'>
-      <header className='fc-chart__head'><h3>Compromisos semanales por producto</h3></header>
+      <header className='fc-chart__head'><h3>Compromisos semanales por producto{plant && " · " + plantOptions.get(plant)}</h3></header>
       <label className='fc-field fc-field--inline'><span>Producto</span>
         <select value={active.key} onChange={(event) => setSelectedProduct(event.target.value)}>
           {rows.map((row) => <option key={row.key} value={row.key}>{row.code ? `${row.code} · ` : ''}{row.name}{row.unitName ? ` · ${row.unitName}` : ''}</option>)}

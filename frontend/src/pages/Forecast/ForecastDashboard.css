@@ -614,3 +614,20 @@ html:has(.fc), .page-content:has(.fc) { scroll-padding-top: 88px; }
 @media (max-width: 650px) {
   .fc-scroll .fc-weekly-table th[scope=row] { flex-direction: column; gap: .25rem; }
 }
+
+.fc-plant-filters { display: flex; gap: 1rem; flex-wrap: wrap; }
+.fc-plant-filters label { flex: 1 1 220px; min-width: 0; }
+.fc-volume .fc-category > :is(td,th:first-child) { background: #eaf3ed; color: #17462b; font-weight: 650; }
+.fc-volume .fc-category > th:first-child { padding-left: 1rem; }
+.fc-volume tr.fc-category ~ tr:not(.fc-category) th { padding-left: 2rem; }
+.fc-volume td { white-space: nowrap; }
+.fc-volume .fc-category td.is-bad { color: #a52e23; }
+.fc-volume td:last-child { min-width: 155px; }
+
+.fc-target-actions { display: flex; align-items: center; justify-content: flex-end; gap: .45rem; }
+.fc-target-actions button, .fc-target-actions input { border: 1px solid #b5cbbb; border-radius: 6px; background: white; color: #17462b; padding: .45rem .65rem; font: inherit; }
+.fc-target-actions button { cursor: pointer; font-weight: 650; }
+.fc-target-actions input { width: 9rem; }
+.fc-target-actions .fc-remove { color: #992620; border-color: #e2bdbb; }
+.fc-target-actions button:disabled { opacity: .5; cursor: default; }
+.fc-target-actions button:hover:not(:disabled) { background: #f1f5f2; }

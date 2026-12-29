@@ -297,16 +297,31 @@ export const forecastModel = {
     return result.rows;
   },
 
-  async upsertPlantTarget({ periodId, plantCode, plantName, productKey, productName, uomCode, uomName, quantity, updatedBy }) {
-    const result = await query(
-      `INSERT INTO forecast_plant_product_targets (period_id,plant_code,plant_name,product_key,product_name,uom_code,uom_name,quantity,updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       ON CONFLICT (period_id,plant_code,product_key,uom_code) DO UPDATE
-       SET plant_name=EXCLUDED.plant_name,product_name=EXCLUDED.product_name,uom_name=EXCLUDED.uom_name,
-           quantity=EXCLUDED.quantity,updated_by=EXCLUDED.updated_by,updated_at=NOW()
-       RETURNING *`, [periodId, plantCode, plantName, productKey, productName, uomCode, uomName, quantity, updatedBy]
-    );
-    return result.rows[0];
+  changePlantTarget({ periodId, plantCode, plantName, productKey, productName, uomCode, uomName, quantity, updatedBy, action, previous }, record) {
+    return withTransaction(async client => {
+      let result;
+      if (action === 'agregar') {
+        result = await client.query(
+          `INSERT INTO forecast_plant_product_targets (period_id,plant_code,plant_name,product_key,product_name,uom_code,uom_name,quantity,updated_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING RETURNING *`,
+          [periodId, plantCode, plantName, productKey, productName, uomCode, uomName, quantity, updatedBy]
+        );
+      } else {
+        const table = productKey === null ? 'forecast_plant_targets' : 'forecast_plant_product_targets';
+        const params = [periodId, plantCode, uomCode, previous];
+        let where = 'period_id=$1 AND plant_code=$2 AND uom_code=$3 AND quantity=$4';
+        if (productKey !== null) where += ' AND product_key=$' + params.push(productKey);
+        const sql = action === 'eliminar' ? 'DELETE FROM ' + table :
+          `UPDATE ${table} SET quantity=$${params.push(quantity)}, updated_by=$${params.push(updatedBy)}, updated_at=NOW()`;
+        result = await client.query(sql + ' WHERE ' + where + ' RETURNING *', params);
+      }
+      const row = result.rows[0];
+      if (!row) throw Object.assign(new Error(action === 'agregar'
+        ? 'La meta ya existe. Usa Editar para cambiarla.'
+        : 'La meta cambió o fue eliminada. Actualiza el tablero e intenta de nuevo.'), { status: 409 });
+      await record(client, row);
+      return row;
+    });
   },
 
   async listProductForecasts(periodId, sellerIds = null) {
