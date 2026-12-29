@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  barScale, dateTimeLabel, dirtyEntries, executiveMetrics, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
+  consolidatePlants, barScale, dateTimeLabel, dirtyEntries, executiveMetrics, formatAmountInput, incompleteLine, missingBySeller, sortSellers, filterClients, money, monthName, parseAmount, pastWeeks, pctLabel,
   progressTone, searchPool, sortClientsByCurrentReal, sortClientsByReal, sortUnassignedClients, statusText, unassignedCapturedTotal, weekLabel, isoWeekLabel, gapText, weekWithoutCommitment
 } from './forecastUtils';
 
@@ -286,4 +286,15 @@ describe('pulido final (P5/P6)', () => {
     expect(weekWithoutCommitment({ whatIf: 0, real: 500 })).toBe(true);
     expect(weekWithoutCommitment({ whatIf: 10, real: 0 })).toBe(false);
   });
+});
+
+it('separa plantas y unidades sin duplicar la meta general ni el forecast', () => {
+  const base = { plantCode: 'A', uomCode: 'm3', productKey: '1', target: 200, forecast: 100 };
+  const rows = [base, { ...base, productKey: '2', target: 50, forecast: 20 },
+    { ...base, plantCode: 'B', target: null }, { ...base, uomCode: 'kg', target: 0 }];
+  expect(consolidatePlants(rows)).toMatchObject([
+    { target: 250, forecast: 120 }, { target: null, forecast: 100 }, { target: 0, forecast: 100 }
+  ]);
+  expect(consolidatePlants([...rows, { ...base, productKey: null, target: 300, forecast: 120 }])[0])
+    .toMatchObject({ target: 300, forecast: 120 });
 });

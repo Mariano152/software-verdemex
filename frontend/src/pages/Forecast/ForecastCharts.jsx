@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { LuChartBar } from 'react-icons/lu';
 import ChartFrame from '../../components/ChartFrame/ChartFrame';
-import { barScale, compactQuantity as quantity, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
+import { barScale, consolidatePlants, exactQuantity as quantity, money, pctLabel, signedMoney, sortClientsByReal, weekLabel, weekWithoutCommitment } from './forecastUtils';
 
 /**
  * Gráficas del Resumen. Barras horizontales en HTML/CSS dentro de ChartFrame (en móvil se ve la gráfica
@@ -86,28 +87,54 @@ export function ForecastVsRealChart({ totals }) {
   );
 }
 
-/** Cantidad planeada por planta: meta de capacidad contra Forecast, sin mezclar UDM. */
+
+function PlantValues({ row, scale }) {
+  const { target, forecast } = row;
+  const delta = target == null ? null : Number((forecast - target).toFixed(6));
+  return <>
+    <td>{quantity(target)}</td>
+    <td>{quantity(forecast)}</td>
+    <td className={delta > 0 ? 'is-bad' : ''}>{delta > 0 ? '+' : ''}{quantity(delta)}</td>
+    <td>{target > 0 ? pctLabel(100 * forecast / target) : '—'}</td>
+    <td aria-hidden="true">
+      <i style={{ width: (target ?? 0) / scale * 100 + '%' }} />
+      <i className="is-forecast" style={{ width: forecast / scale * 100 + '%' }} />
+    </td>
+  </>;
+}
+
+function PlantRows({ group }) {
+  const [open, setOpen] = useState(false);
+  const scale = Math.max(group.target, group.forecast, ...group.products.flatMap(p => [p.target, p.forecast])) || 1;
+  return <tbody>
+    <tr>
+      <th scope="row">
+        <button type="button" disabled={!group.products.length} aria-expanded={open} onClick={() => setOpen(!open)}>
+          {group.products.length ? (open ? '▾ ' : '▸ ') : ''}{group.name}
+          <small>{group.unit}{group.general != null && ' · Meta general'}</small>
+        </button>
+      </th>
+      <PlantValues row={group} scale={scale} />
+    </tr>
+    {open && group.products.map(product => <tr key={product.key}>
+      <th scope="row">{product.productName}</th>
+      <PlantValues row={product} scale={scale} />
+    </tr>)}
+  </tbody>;
+}
+
 export function PlantCapacityChart({ rows = [] }) {
-  const hasData = rows.length > 0;
-  return (
-    <ChartCard id='fc-ch-plants' title='Cantidad por planta: meta vs Forecast'
-      help='Compara la cantidad que se desea producir en cada planta con lo solicitado en el Forecast. Cada UDM se presenta por separado.'
-      legend={['target', 'forecast']} empty={hasData ? null : 'Configura metas por planta y captura cantidades de productos para generar esta gráfica.'}>
-      <ChartFrame title='Meta y Forecast por planta' designWidth={560}>
-        <div className='fc-plant-chart' role='img' aria-label={rows.map((row) => `${row.plantName}: meta ${quantity(row.target)} ${row.uomName}, forecast ${quantity(row.forecast)} ${row.uomName}`).join('. ')}>
-          {rows.map((row) => {
-            const max = Math.max(row.target, row.forecast, 1);
-            return <div className='fc-plant-chart__row' key={row.key}>
-              <header><strong>{row.plantName} · {row.productName || 'Meta general'}</strong><small>{row.uomName}{row.utilization === null ? '' : ` · ${pctLabel(row.utilization)} de la meta`}</small></header>
-              <div className='fc-bars__line'><i className='is-target' style={{ width: `${(row.target / max) * 100}%` }} /><small>{row.target === null ? 'Sin meta' : <><b>Meta</b> {quantity(row.target)} {row.uomName}</>}</small></div>
-              <div className='fc-bars__line'><i className='is-forecast' style={{ width: `${(row.forecast / max) * 100}%` }} /><small><b>Forecast</b> {quantity(row.forecast)} {row.uomName}</small></div>
-              {row.available !== null ? <p className={row.available >= 0 ? 'is-good' : 'is-bad'}>{row.available >= 0 ? 'Disponible' : 'Excede la meta'}: <b>{quantity(Math.abs(row.available))} {row.uomName}</b></p> : null}
-            </div>;
-          })}
-        </div>
-      </ChartFrame>
-    </ChartCard>
-  );
+  const groups = consolidatePlants(rows);
+  return <ChartCard id="fc-ch-plants" title="Volumen por planta"
+    help="Selecciona una planta para ver sus productos. La diferencia es Forecast menos meta."
+    empty={!groups.length && 'Sin metas ni cantidades para esta selección.'}>
+    <div className="fc-volume-wrap" tabIndex={0} role="region" aria-label="Volumen por planta">
+      <table className="fc-volume">
+        <thead><tr><th>Planta / Producto</th><th>Meta</th><th>Forecast</th><th>Diferencia</th><th>Avance</th><th>Meta vs. Forecast</th></tr></thead>
+        {groups.map(group => <PlantRows key={group.key} group={group} />)}
+      </table>
+    </div>
+  </ChartCard>;
 }
 
 /** b) Vendedor: clientes principales, forecast vs what-if vs real (barras agrupadas horizontales). */

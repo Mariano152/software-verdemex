@@ -308,3 +308,23 @@ export const summaryShowsTeam = ({ canViewTeam, isSeller, scope = 'equipo' }) =>
 /** 2) Los datos recibidos son de otra cuenta (otra pestaña cambió la sesión). */
 export const sessionChangedFor = (viewerUserId, authUserId) => authUserId !== undefined && authUserId !== null
   && viewerUserId !== undefined && Number(viewerUserId) !== Number(authUserId);
+
+export function consolidatePlants(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = JSON.stringify([row.plantCode, row.uomCode]);
+    if (!groups.has(key)) groups.set(key, {
+      key, name: row.plantName, unit: row.uomName, products: [], forecast: 0, target: null
+    });
+    const group = groups.get(key);
+    // La fila general ya incluye el forecast de todos los productos.
+    if (row.productKey == null) {
+      group.general = row.target;
+      continue;
+    }
+    group.products.push(row);
+    group.forecast += row.forecast;
+    if (row.target != null) group.target = (group.target ?? 0) + row.target;
+  }
+  return Array.from(groups.values(), group => ({ ...group, target: group.general ?? group.target }));
+}

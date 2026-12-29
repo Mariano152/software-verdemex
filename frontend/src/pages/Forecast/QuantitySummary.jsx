@@ -55,6 +55,7 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
         </select>
       </label>
     </section>
+    <PlantCapacityChart rows={plants.filter((row) => !selectedUnit || row.uomCode === selectedUnit)} />
     {active ? <section className='fc-card fc-chart'>
       <header className='fc-chart__head'><h3>Forecast y What-if por producto</h3></header>
       <label className='fc-field fc-field--inline'><span>Producto</span>
@@ -70,7 +71,6 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
           </div>)}
         </div>}
     </section> : null}
-    <PlantCapacityChart rows={plants.filter((row) => !selectedUnit || row.uomCode === selectedUnit)} />
     {productTable}
   </>;
 }
