@@ -5,7 +5,7 @@ import { compactQuantity, exactQuantity, manualProductKey, weekLabel } from './f
 
 const quantityCell = (value) => <span title={exactQuantity(value)}>{compactQuantity(value)}</span>;
 
-export default function QuantitySummary({ scope, weeks = [], catalog }) {
+export default function QuantitySummary({ scope, weeks = [], catalog, children }) {
   const [selectedUnit, setSelectedUnit] = useState('');
   const [selectedProduct, setSelectedProduct] = useState('');
   const plants = scope?.plantSummary || [];
@@ -77,6 +77,7 @@ export default function QuantitySummary({ scope, weeks = [], catalog }) {
       </label>
     </section>
     <PlantCapacityChart expanded={!!plant} rows={plantRows.filter((row) => !selectedUnit || row.uomCode === selectedUnit)} />
+    {children}
     {active ? <section className='fc-card fc-chart'>
       <header className='fc-chart__head'><h3>Compromisos semanales por producto{plant && " · " + plantOptions.get(plant)}</h3></header>
       <label className='fc-field fc-field--inline'><span>Producto</span>

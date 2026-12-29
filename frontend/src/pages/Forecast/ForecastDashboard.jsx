@@ -174,7 +174,7 @@ export default function ForecastDashboard() {
     setBusy(true);
     try {
       const result = await savePlantTarget(target);
-      notify('success', result.title, `Movimiento registrado en Notificaciones para ${monthName(target.month).toLowerCase()} de ${target.year}.`);
+      notify('success', result.title, `${monthName(target.month)} de ${target.year} · ${result.target.plant_name} · ${result.target.product_name || "Meta general"}`);
       await load();
       return true;
     }
@@ -370,10 +370,11 @@ export default function ForecastDashboard() {
             {tab === 'resumen' && !showTeam && data.mine ? <SellerSummary data={data} mine={data.mine} onRangeChange={changeComparisonRange} rangeDisabled={dirty || loading} /> : null}
             {tab === 'cantidades' && !sessionChanged ? (
               <div className='fc-summary-view'>
-                {viewer.canManage ? <PlantTargetEditor key={`${data.period.year}-${data.period.month}`} catalog={productCatalog} period={data.period}
-                  rows={(showTeam ? data.team : data.mine)?.plantSummary || []} onSave={handleSavePlantTarget}
-                  busy={busy || loading || data.period.year !== year || data.period.month !== month} /> : null}
-                <QuantitySummary scope={showTeam ? data.team : data.mine} weeks={data.comparisonRange.weeks} catalog={productCatalog} />
+                <QuantitySummary scope={showTeam ? data.team : data.mine} weeks={data.comparisonRange.weeks} catalog={productCatalog}>
+                  {viewer.canManage ? <PlantTargetEditor key={`${data.period.year}-${data.period.month}`} catalog={productCatalog} period={data.period}
+                    rows={(showTeam ? data.team : data.mine)?.plantSummary || []} onSave={handleSavePlantTarget}
+                    busy={busy || loading || data.period.year !== year || data.period.month !== month} /> : null}
+                </QuantitySummary>
               </div>
             ) : null}
           </div>
